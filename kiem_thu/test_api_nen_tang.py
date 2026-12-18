@@ -16,6 +16,7 @@ if str(THU_MUC_GOC) not in sys.path:
     sys.path.insert(0, str(THU_MUC_GOC))
 
 from api.index import app
+from cong_cu.tao_icon_badge import _doc_png_rgba
 from may_chu import cau_hinh
 from may_chu.dich_vu import gui_thong_bao, ke_hoach_helper, lap_lich, thong_ke_thoi_quen, xu_ly_ai
 from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
@@ -742,3 +743,24 @@ def test_ai_va_tong_ket_ke_hoach(
     )
     assert "Kế hoạch hôm nay" in kq_tong_ket["noi_dung_tong_ket"]
     cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_badge_thong_bao_android_trong_suot(client: TestClient):
+    badge_path = THU_MUC_GOC / "giao_dien" / "bieu_tuong" / "badge-96.png"
+    assert badge_path.is_file()
+
+    w, h, rows = _doc_png_rgba(badge_path)
+    assert (w, h) == (96, 96)
+    # Góc ngoài và tâm trái tim bên trong bong bóng phải trong suốt (alpha == 0)
+    assert rows[0][3] == 0
+    assert rows[42][48 * 4 + 3] == 0
+    # Phần viền trên thân bong bóng phải hiển thị đặc (alpha > 200)
+    assert rows[24][48 * 4 + 3] > 200
+
+    res = client.get("/bieu_tuong/badge-96.png")
+    assert res.status_code == 200
+
+    sw_js = (THU_MUC_GOC / "giao_dien" / "dich-vu-nen.js").read_text(encoding="utf-8")
+    app_js = (THU_MUC_GOC / "giao_dien" / "ma_nguon" / "ung_dung.js").read_text(encoding="utf-8")
+    assert 'badge: "/bieu_tuong/badge-96.png"' in sw_js
+    assert 'badge: "/bieu_tuong/badge-96.png"' in app_js

@@ -627,7 +627,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       await reg.showNotification("Vợ yêu nhắc anh", {
         body: nn.cong_viec,
         icon: "/bieu_tuong/icon-192.png",
-        badge: "/bieu_tuong/icon-192.png",
+        badge: "/bieu_tuong/badge-96.png",
         vibrate: [450, 150, 450, 150, 650],
         renotify: true,
         requireInteraction: true,

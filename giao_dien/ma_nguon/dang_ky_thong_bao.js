@@ -51,9 +51,12 @@ export function khoiTaoDangKyThongBao({
   let boDemQuetNhacHen = null;
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/dich-vu-nen.js", { scope: "/" }).catch(() => {
-      // Bỏ qua nếu trình duyệt chặn ở môi trường không an toàn
-    });
+    navigator.serviceWorker
+      .register("/dich-vu-nen.js", { scope: "/", updateViaCache: "none" })
+      .then((reg) => reg.update().catch(() => undefined))
+      .catch(() => {
+        // Bỏ qua nếu trình duyệt chặn ở môi trường không an toàn
+      });
 
     navigator.serviceWorker.addEventListener("message", async (event) => {
       const duLieu = event.data || {};

@@ -19,6 +19,7 @@ BotChatAi/
 ├── .python-version                  # Cố định Python 3.12
 ├── .env.example                     # Mẫu biến môi trường
 ├── cong_cu/
+│   ├── tao_icon_badge.py            # Sinh badge thông báo Android nền trong suốt từ icon gốc
 │   └── tao_khoa_vapid.py            # Tiện ích sinh VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET
 ├── csdl/
 │   └── khoi_tao_supabase.sql        # Lệnh SQL tạo 6 bảng tiếng Việt trên Supabase
@@ -36,7 +37,7 @@ BotChatAi/
 │   ├── index.html                   # Khung chat, 5 tab & màn hình khóa PIN
 │   ├── manifest.json                # Khai báo PWA tên "Vợ yêu"
 │   ├── dich-vu-nen.js               # Service Worker cho PWA & Web Push
-│   ├── bieu_tuong/                  # Biểu tượng PWA (192x192, 512x512)
+│   ├── bieu_tuong/                  # Biểu tượng PWA (192x192, 512x512 & badge-96.png cho Android)
 │   ├── kieu_dang/tuy_chinh.css      # CSS tùy chỉnh bổ sung cho Tailwind
 │   └── ma_nguon/                    # JavaScript thuần ES6+
 └── kiem_thu/                        # Bộ kiểm thử tự động FastAPI
