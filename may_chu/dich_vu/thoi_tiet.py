@@ -1,7 +1,9 @@
 """Dịch vụ lấy và phân tích dự báo thời tiết theo vị trí từ Open-Meteo (không cần API key)."""
 
 from datetime import datetime, timedelta
+import math
 from typing import Any, Callable, Optional
+import unicodedata
 
 import httpx
 
@@ -9,6 +11,112 @@ from may_chu.cau_hinh import chuan_hoa_gio_vn, gio_hien_tai_vn
 
 URL_DU_BAO_OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
 URL_TIM_VI_TRI_OPEN_METEO = "https://geocoding-api.open-meteo.com/v1/search"
+URL_NOMINATIM_REVERSE = "https://nominatim.openstreetmap.org/reverse"
+
+# Bảng tọa độ chuẩn các tỉnh/thành phố & địa danh phổ biến Việt Nam
+# (tránh nhầm lẫn tên trùng như "Tiền Giang" bị geocode sang Hà Tĩnh)
+_DIA_DIEM_VIET_NAM: dict[str, tuple[float, float, str]] = {
+    "tien giang": (10.3600, 106.3600, "Tiền Giang"),
+    "my tho": (10.3600, 106.3600, "Mỹ Tho, Tiền Giang"),
+    "cai lay": (10.4000, 106.1167, "Cai Lậy, Tiền Giang"),
+    "cai be": (10.3350, 106.0300, "Cái Bè, Tiền Giang"),
+    "go cong": (10.3653, 106.6708, "Gò Công, Tiền Giang"),
+    "cho gao": (10.3510, 106.4630, "Chợ Gạo, Tiền Giang"),
+    "tan phuoc": (10.4710, 106.2310, "Tân Phước, Tiền Giang"),
+    "chau thanh tien giang": (10.3880, 106.2900, "Châu Thành, Tiền Giang"),
+    "tp ho chi minh": (10.8231, 106.6297, "TP. Hồ Chí Minh"),
+    "tp hcm": (10.8231, 106.6297, "TP. Hồ Chí Minh"),
+    "ho chi minh": (10.8231, 106.6297, "TP. Hồ Chí Minh"),
+    "tphcm": (10.8231, 106.6297, "TP. Hồ Chí Minh"),
+    "hcm": (10.8231, 106.6297, "TP. Hồ Chí Minh"),
+    "sai gon": (10.7769, 106.7009, "TP. Hồ Chí Minh"),
+    "ha noi": (21.0285, 105.8542, "Hà Nội"),
+    "da nang": (16.0544, 108.2022, "Đà Nẵng"),
+    "can tho": (10.0452, 105.7469, "Cần Thơ"),
+    "hai phong": (20.8449, 106.6881, "Hải Phòng"),
+    "ben tre": (10.2434, 106.3756, "Bến Tre"),
+    "long an": (10.5333, 106.4167, "Long An"),
+    "tan an": (10.5333, 106.4167, "Tân An, Long An"),
+    "dong thap": (10.4938, 105.6882, "Đồng Tháp"),
+    "cao lanh": (10.4592, 105.6329, "Cao Lãnh, Đồng Tháp"),
+    "vinh long": (10.2537, 105.9722, "Vĩnh Long"),
+    "tra vinh": (9.9347, 106.3453, "Trà Vinh"),
+    "soc trang": (9.6025, 105.9739, "Sóc Trăng"),
+    "bac lieu": (9.2941, 105.7278, "Bạc Liêu"),
+    "ca mau": (9.1768, 105.1524, "Cà Mau"),
+    "an giang": (10.3864, 105.4352, "An Giang"),
+    "long xuyen": (10.3864, 105.4352, "Long Xuyên, An Giang"),
+    "chau doc": (10.7000, 105.1167, "Châu Đốc, An Giang"),
+    "kien giang": (10.0125, 105.0809, "Kiên Giang"),
+    "rach gia": (10.0125, 105.0809, "Rạch Giá, Kiên Giang"),
+    "phu quoc": (10.2899, 103.9840, "Phú Quốc, Kiên Giang"),
+    "hau giang": (9.7579, 105.6413, "Hậu Giang"),
+    "binh duong": (11.3254, 106.4770, "Bình Dương"),
+    "thu dau mot": (10.9804, 106.6519, "Thủ Dầu Một, Bình Dương"),
+    "dong nai": (10.9574, 106.8427, "Đồng Nai"),
+    "bien hoa": (10.9574, 106.8427, "Biên Hòa, Đồng Nai"),
+    "ba ria vung tau": (10.3460, 107.0843, "Bà Rịa - Vũng Tàu"),
+    "vung tau": (10.3460, 107.0843, "Vũng Tàu"),
+    "tay ninh": (11.3100, 106.0983, "Tây Ninh"),
+    "binh phuoc": (11.7512, 106.7235, "Bình Phước"),
+    "lam dong": (11.9404, 108.4583, "Lâm Đồng"),
+    "da lat": (11.9404, 108.4583, "Đà Lạt, Lâm Đồng"),
+    "khanh hoa": (12.2388, 109.1967, "Khánh Hòa"),
+    "nha trang": (12.2388, 109.1967, "Nha Trang, Khánh Hòa"),
+    "hue": (16.4637, 107.5909, "Huế"),
+    "thua thien hue": (16.4637, 107.5909, "Huế"),
+    "quang nam": (15.5736, 108.4740, "Quảng Nam"),
+    "hoi an": (15.8801, 108.3380, "Hội An, Quảng Nam"),
+    "quang ngai": (15.1214, 108.8044, "Quảng Ngãi"),
+    "binh dinh": (13.7820, 109.2197, "Bình Định"),
+    "quy nhon": (13.7820, 109.2197, "Quy Nhơn, Bình Định"),
+    "phu yen": (13.0955, 109.3209, "Phú Yên"),
+    "ninh thuan": (11.5672, 108.9886, "Ninh Thuận"),
+    "binh thuan": (10.9289, 108.1021, "Bình Thuận"),
+    "phan thiet": (10.9289, 108.1021, "Phan Thiết, Bình Thuận"),
+    "dak lak": (12.6667, 108.0500, "Đắk Lắk"),
+    "buon ma thuot": (12.6667, 108.0500, "Buôn Ma Thuột, Đắk Lắk"),
+    "gia lai": (13.9833, 108.0000, "Gia Lai"),
+    "thanh hoa": (19.8067, 105.7852, "Thanh Hóa"),
+    "nghe an": (18.6796, 105.6813, "Nghệ An"),
+    "vinh": (18.6796, 105.6813, "Vinh, Nghệ An"),
+    "ha tinh": (18.3560, 105.8877, "Hà Tĩnh"),
+    "quang ninh": (20.9599, 107.0425, "Quảng Ninh"),
+    "ha long": (20.9599, 107.0425, "Hạ Long, Quảng Ninh"),
+    "thai nguyen": (21.5672, 105.8252, "Thái Nguyên"),
+    "bac ninh": (21.1861, 106.0763, "Bắc Ninh"),
+    "hai duong": (20.9373, 106.3146, "Hải Dương"),
+    "nam dinh": (20.4388, 106.1621, "Nam Định"),
+    "ninh binh": (20.2506, 105.9745, "Ninh Bình"),
+    "lao cai": (22.4809, 103.9755, "Lào Cai"),
+    "sa pa": (22.3364, 103.8438, "Sa Pa, Lào Cai"),
+}
+
+
+def _chuan_hoa_ten_dia_diem(chuoi: str) -> str:
+    khong_dau = unicodedata.normalize("NFKD", chuoi)
+    khong_dau = "".join(c for c in khong_dau if not unicodedata.combining(c))
+    khong_dau = khong_dau.replace("đ", "d").replace("Đ", "d").lower()
+    for ky_tu in (",", ".", "-", ";"):
+        khong_dau = khong_dau.replace(ky_tu, " ")
+    return " ".join(khong_dau.split())
+
+
+def _tra_cuu_vn_noi_bo(ten_dia_diem: str) -> Optional[dict[str, Any]]:
+    chuan = _chuan_hoa_ten_dia_diem(ten_dia_diem)
+    for tien_to in ("tinh ", "thanh pho ", "tp ", "thi xa ", "tx ", "huyen ", "quan ", "khu vuc "):
+        if chuan.startswith(tien_to):
+            chuan = chuan[len(tien_to) :].strip()
+
+    if chuan in _DIA_DIEM_VIET_NAM:
+        vi_do, kinh_do, ten = _DIA_DIEM_VIET_NAM[chuan]
+        return {"vi_do": vi_do, "kinh_do": kinh_do, "ten_vi_tri": ten}
+
+    for khoa in sorted(_DIA_DIEM_VIET_NAM.keys(), key=len, reverse=True):
+        if len(khoa) >= 5 and (f" {khoa} " in f" {chuan} "):
+            vi_do, kinh_do, ten = _DIA_DIEM_VIET_NAM[khoa]
+            return {"vi_do": vi_do, "kinh_do": kinh_do, "ten_vi_tri": ten}
+    return None
 
 
 def mo_ta_thoi_tiet_wmo(ma_wmo: int) -> tuple[str, bool]:
@@ -69,29 +177,106 @@ def tim_toa_do_dia_diem(
     ten_dia_diem: str,
     http_get: Optional[Callable[..., Any]] = None,
 ) -> Optional[dict[str, Any]]:
-    """Tra cứu tọa độ theo tên tỉnh/thành phố bằng Open-Meteo Geocoding API."""
+    """Tra cứu tọa độ theo tên tỉnh/thành phố (ưu tiên bảng Việt Nam, fallback Open-Meteo VN)."""
     ten_sach = ten_dia_diem.strip()
     if not ten_sach:
         return None
+
+    noi_bo = _tra_cuu_vn_noi_bo(ten_sach)
+    if noi_bo is not None:
+        return noi_bo
+
     ham_get = http_get or httpx.get
-    resp = ham_get(
-        URL_TIM_VI_TRI_OPEN_METEO,
-        params={"name": ten_sach, "count": 1, "language": "vi", "format": "json"},
-        timeout=10.0,
-    )
-    resp.raise_for_status()
-    ket_qua = resp.json().get("results") or []
-    if not ket_qua:
-        return None
-    dau = ket_qua[0]
-    ten_hien_thi = dau.get("name") or ten_sach
-    tinh = dau.get("admin1")
-    ten_day_du = f"{ten_hien_thi}, {tinh}" if tinh and tinh != ten_hien_thi else str(ten_hien_thi)
-    return {
-        "vi_do": float(dau["latitude"]),
-        "kinh_do": float(dau["longitude"]),
-        "ten_vi_tri": ten_day_du,
-    }
+    cac_ten_thu = [ten_sach]
+    if "," in ten_sach:
+        cac_ten_thu.append(ten_sach.split(",", 1)[0].strip())
+
+    for tu_khoa in cac_ten_thu:
+        if not tu_khoa:
+            continue
+        resp = ham_get(
+            URL_TIM_VI_TRI_OPEN_METEO,
+            params={
+                "name": tu_khoa,
+                "count": 5,
+                "language": "vi",
+                "countryCode": "VN",
+                "format": "json",
+            },
+            timeout=10.0,
+        )
+        resp.raise_for_status()
+        ket_qua = resp.json().get("results") or []
+        if not ket_qua:
+            resp_toan_cau = ham_get(
+                URL_TIM_VI_TRI_OPEN_METEO,
+                params={"name": tu_khoa, "count": 5, "language": "vi", "format": "json"},
+                timeout=10.0,
+            )
+            resp_toan_cau.raise_for_status()
+            ket_qua = resp_toan_cau.json().get("results") or []
+        if ket_qua:
+            uu_tien_vn = [r for r in ket_qua if r.get("country_code") == "VN"] or ket_qua
+            dau = max(uu_tien_vn, key=lambda r: r.get("population") or 0)
+            ten_hien_thi = dau.get("name") or tu_khoa
+            tinh = dau.get("admin1")
+            ten_day_du = (
+                f"{ten_hien_thi}, {tinh}" if tinh and tinh != ten_hien_thi else str(ten_hien_thi)
+            )
+            return {
+                "vi_do": float(dau["latitude"]),
+                "kinh_do": float(dau["longitude"]),
+                "ten_vi_tri": ten_day_du,
+            }
+    return None
+
+
+def tim_ten_tu_toa_do(
+    vi_do: float,
+    kinh_do: float,
+    http_get: Optional[Callable[..., Any]] = None,
+) -> str:
+    """Chuyển tọa độ GPS sang tên khu vực dễ đọc tại Việt Nam."""
+    ham_get = http_get or httpx.get
+    try:
+        resp = ham_get(
+            URL_NOMINATIM_REVERSE,
+            params={
+                "format": "jsonv2",
+                "lat": vi_do,
+                "lon": kinh_do,
+                "accept-language": "vi",
+            },
+            headers={"User-Agent": "VoYeuChatBot/1.0"},
+            timeout=5.0,
+        )
+        resp.raise_for_status()
+        dia_chi = resp.json().get("address") or {}
+        diem = (
+            dia_chi.get("city")
+            or dia_chi.get("town")
+            or dia_chi.get("village")
+            or dia_chi.get("suburb")
+            or dia_chi.get("county")
+        )
+        tinh = dia_chi.get("state") or dia_chi.get("province")
+        if diem and tinh and str(diem) != str(tinh):
+            tinh_gon = str(tinh).removeprefix("Tỉnh ").removeprefix("Thành phố ").strip()
+            return f"{diem}, {tinh_gon}"
+        if diem or tinh:
+            return str(diem or tinh)
+    except Exception:  # noqa: BLE001
+        pass
+
+    # Fallback tìm điểm gần nhất trong bảng Việt Nam nếu trong bán kính ~35km
+    diem_gan_nhat = None
+    khoang_cach_min = 0.35
+    for lat, lon, ten in set(_DIA_DIEM_VIET_NAM.values()):
+        kc = math.hypot(lat - vi_do, lon - kinh_do)
+        if kc < khoang_cach_min:
+            khoang_cach_min = kc
+            diem_gan_nhat = ten
+    return diem_gan_nhat or "Vị trí hiện tại (GPS)"
 
 
 def _trich_cac_diem_gio(du_lieu_api: dict[str, Any]) -> list[dict[str, Any]]:

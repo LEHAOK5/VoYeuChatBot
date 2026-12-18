@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="app-version" content="2026.12.18.4" />
   <meta name="theme-color" content="#1A1AFF" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -707,6 +708,7 @@
               class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
             >
               <option value="10.8231,106.6297,TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
+              <option value="10.3600,106.3600,Tiền Giang">Tiền Giang</option>
               <option value="10.3600,106.3600,Mỹ Tho, Tiền Giang">Mỹ Tho, Tiền Giang</option>
               <option value="21.0285,105.8542,Hà Nội">Hà Nội</option>
               <option value="16.0544,108.2022,Đà Nẵng">Đà Nẵng</option>
@@ -718,6 +720,22 @@
               class="shrink-0 rounded-xl bg-chu_dao-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-chu_dao-700"
             >
               Lấy GPS
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input
+              id="cd-nhap-dia-diem"
+              type="text"
+              placeholder="Hoặc nhập tỉnh/huyện (vd: Tiền Giang, Cai Lậy)..."
+              class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
+            />
+            <button
+              id="cd-tim-dia-diem"
+              type="button"
+              class="shrink-0 rounded-xl border border-chu_dao-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-chu_dao-600 transition hover:bg-chu_dao-50"
+            >
+              Tìm &amp; lưu
             </button>
           </div>
 

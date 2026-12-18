@@ -9,6 +9,7 @@ from may_chu.dich_vu.thoi_tiet import (
     lay_du_lieu_thoi_tiet,
     phan_tich_du_bao_ca_ngay,
     phan_tich_sap_mua,
+    tim_ten_tu_toa_do,
     tim_toa_do_dia_diem,
 )
 from may_chu.ket_noi_csdl import KhoDuLieu, lay_kho_du_lieu
@@ -49,7 +50,9 @@ def cap_nhat_vi_tri_nguoi_dung(
     kho: KhoDuLieu = Depends(lay_kho_du_lieu),
 ):
     """Lưu tọa độ GPS hoặc khu vực thành phố và bật/tắt nhắc thời tiết."""
-    ten = " ".join(du_lieu.ten_vi_tri.strip().split()) or "Vị trí hiện tại"
+    ten = " ".join(du_lieu.ten_vi_tri.strip().split())
+    if not ten or ten.lower() in {"vị trí hiện tại", "vị trí hiện tại (gps)"}:
+        ten = tim_ten_tu_toa_do(du_lieu.vi_do, du_lieu.kinh_do)
     return kho.cap_nhat_cai_dat_vi_tri(
         vi_do=du_lieu.vi_do,
         kinh_do=du_lieu.kinh_do,

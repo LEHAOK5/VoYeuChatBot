@@ -1107,3 +1107,75 @@ def test_cong_cu_ai_xem_thoi_tiet(kho_tam: KhoTamCucBo, monkeypatch: pytest.Monk
     assert ket_qua["ten_vi_tri"] == "Cần Thơ"
     assert ket_qua["ca_ngay"]["chieu_nay_co_mua"] is True
     assert ket_qua["ca_ngay"]["gio_mua_chieu"] == "16:00"
+
+
+def test_geocoding_tien_giang_va_reverse_gps(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    for tu_khoa in ("Tiền Giang", "tỉnh Tiền Giang", "Châu Thành, Tiền Giang", "Cai Lậy"):
+        kq = thoi_tiet.tim_toa_do_dia_diem(tu_khoa)
+        assert kq is not None
+        assert 10.2 <= kq["vi_do"] <= 10.6
+        assert 105.9 <= kq["kinh_do"] <= 106.8
+        assert "Tiền Giang" in kq["ten_vi_tri"]
+
+    monkeypatch.setattr(
+        "may_chu.tuyen_duong.thoi_tiet.tim_ten_tu_toa_do",
+        lambda lat, lon: "Mỹ Tho, Tiền Giang",
+    )
+    resp = client.post(
+        "/api/thoi-tiet/vi-tri",
+        json={
+            "vi_do": 10.3601,
+            "kinh_do": 106.3602,
+            "ten_vi_tri": "",
+            "bat_nhac_thoi_tiet": True,
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json()["ten_vi_tri"] == "Mỹ Tho, Tiền Giang"
+
+
+def test_ai_su_dung_nhac_nho_thuc_te_va_cap_nhat_vi_tri(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    moc_1641 = datetime(2026, 12, 18, 16, 41, tzinfo=cau_hinh.MUI_GIO_VN)
+    monkeypatch.setattr(xu_ly_ai, "gio_hien_tai_vn", lambda: moc_1641)
+
+    huong_dan_rong = xu_ly_ai._xay_dung_huong_dan_he_thong(kho_tam)
+    assert "Không có nhắc nhở nào đang chờ" in huong_dan_rong
+
+    nn_qua_gio = kho_tam.tao_nhac_nho(
+        "Tắm",
+        datetime(2026, 12, 18, 15, 17, tzinfo=cau_hinh.MUI_GIO_VN),
+        "khong",
+    )
+    kho_tam.tao_nhac_nho(
+        "Ăn tối",
+        datetime(2026, 12, 18, 20, 0, tzinfo=cau_hinh.MUI_GIO_VN),
+        "khong",
+    )
+    huong_dan_co_lich = xu_ly_ai._xay_dung_huong_dan_he_thong(kho_tam)
+    assert "Tắm (15:17 18/12/2026 - Đã quá giờ" in huong_dan_co_lich
+    assert "Ăn tối (20:00 18/12/2026 - Sắp tới)" in huong_dan_co_lich
+
+    kho_tam.xoa_nhac_nho(nn_qua_gio["ma"])
+    huong_dan_sau_xoa = xu_ly_ai._xay_dung_huong_dan_he_thong(kho_tam)
+    assert "Tắm" not in huong_dan_sau_xoa
+
+    du_bao = _tao_du_bao_open_meteo_gia(date(2026, 12, 18), set())
+    monkeypatch.setattr(xu_ly_ai, "lay_du_lieu_thoi_tiet", lambda **_: du_bao)
+
+    co_thay_doi = [False]
+    _, ban_do = xu_ly_ai._tao_bo_cong_cu(kho_tam, co_thay_doi, [])
+    doi_vi_tri = ban_do["cap_nhat_vi_tri"]("Tiền Giang")
+    assert doi_vi_tri["thanh_cong"] is True
+    assert doi_vi_tri["ten_vi_tri"] == "Tiền Giang"
+    assert co_thay_doi[0] is True
+    assert kho_tam.lay_cai_dat_vi_tri()["ten_vi_tri"] == "Tiền Giang"
+
+    suc_khoe = client.get("/api/suc-khoe")
+    assert suc_khoe.status_code == 200
+    assert suc_khoe.json()["phien_ban"] == cau_hinh.PHIEN_BAN_GIAO_DIEN
+    index_html = (THU_MUC_GOC / "giao_dien" / "index.html").read_text(encoding="utf-8")
+    assert cau_hinh.PHIEN_BAN_GIAO_DIEN in index_html

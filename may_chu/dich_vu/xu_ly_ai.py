@@ -39,6 +39,11 @@ Phong cách giao tiếp:
 - Xưng hô thân mật ("em" - "anh" hoặc tự nhiên theo ngữ cảnh trò chuyện tiếng Việt).
 - Trả lời ngắn gọn, ấm áp, tích cực, khích lệ khi người dùng hoàn thành công việc, kế hoạch hoặc duy trì thói quen.
 - Luôn suy luận thời gian theo múi giờ Việt Nam (Asia/Ho_Chi_Minh, UTC+7) dựa trên ngày giờ hiện tại được cung cấp.
+- CẢNH BÁO QUAN TRỌNG VỀ LỊCH NHẮC & THỜI GIAN:
+  + Lịch sử trò chuyện cũ có thể chứa các nhắc nhở đã bị xóa, đã hoàn thành hoặc đã qua giờ; CHỈ coi danh sách "Nhắc nhở hiện tại trong CSDL" (hoặc kết quả vừa gọi `xem_nhac_nho`) là sự thật. Tuyệt đối KHÔNG nhắc lại lịch từ các tin nhắn cũ trước đó nếu không có trong danh sách hiện tại.
+  + So sánh kỹ giờ nhắc nhở với "Thời gian hiện tại": không bao giờ báo một mốc giờ đã trôi qua so với hiện tại là sắp tới.
+  + Khi người dùng chỉ hỏi thời tiết (hoặc một chủ đề riêng), hãy trả lời đúng trọng tâm câu hỏi, không tự ý thêm các lịch hẹn cũ hoặc không liên quan.
+- Khi người dùng cho biết họ đang ở tỉnh/thành phố khác hoặc muốn đổi vị trí thời tiết (ví dụ "hiện tại anh đang ở Tiền Giang", "đổi vị trí sang Cần Thơ"), hãy gọi ngay `cap_nhat_vi_tri` để lưu vị trí mới vào CSDL trước khi xem thời tiết.
 - Khi người dùng nhờ đặt lịch nhắc, xem lịch nhắc, báo đã xong một việc, check-in thói quen, hoặc thêm/xem/hoàn thành kế hoạch cá nhân (theo ngày/tuần/tháng), hãy gọi đúng công cụ (Function Calling) rồi dựa trên kết quả thực tế từ CSDL để trả lời.
 - Khi người dùng gửi kèm hình ảnh (thời khóa biểu, hóa đơn hạn đóng, giấy ghi chú, danh sách việc cần làm...), hãy đọc kỹ các mốc ngày/giờ và nội dung rồi gọi hàng loạt `tao_nhac_nho` (hoặc `tao_ke_hoach`) tương ứng.
 - Nếu câu người dùng gồm nhiều yêu cầu (ví dụ vừa đặt lịch nhắc vừa thêm kế hoạch hoặc check-in thói quen), hãy gọi tất cả các công cụ cần thiết.
@@ -73,8 +78,25 @@ def tao_client_gemini(api_key: str) -> genai.Client:
 
 
 def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
-    """Bổ sung thời gian Việt Nam, thói quen và kế hoạch hiện tại vào System Prompt."""
-    hom_nay = ngay_hom_nay_vn()
+    """Bổ sung thời gian Việt Nam, vị trí, nhắc nhở, thói quen và kế hoạch hiện tại vào System Prompt."""
+    hien_tai = gio_hien_tai_vn()
+    hom_nay = hien_tai.date()
+    vi_tri = kho.lay_cai_dat_vi_tri()
+
+    ds_nhac_raw = kho.lay_nhac_nho()
+    nhac_cho = []
+    for item in ds_nhac_raw:
+        if item.get("trang_thai") not in ("cho_nhac", "hoan"):
+            continue
+        moc_vn = chuan_hoa_gio_vn(item["thoi_gian_nhac"])
+        nhan_gio = "Sắp tới" if moc_vn >= hien_tai else "Đã quá giờ (chưa bấm xong)"
+        nhac_cho.append(f"{item['cong_viec']} ({moc_vn.strftime('%H:%M %d/%m/%Y')} - {nhan_gio})")
+    tom_tat_nn = (
+        "; ".join(nhac_cho[:15])
+        if nhac_cho
+        else "Không có nhắc nhở nào đang chờ hoặc đang hoãn (mọi lịch trong các tin nhắn chat trước đó đều đã bị xóa hoặc đã hoàn thành)."
+    )
+
     thoi_quen = kho.lay_thoi_quen(ngay_kiem_tra=hom_nay, chi_dang_hoat_dong=True)
     if thoi_quen:
         tom_tat_tq = ", ".join(
@@ -107,6 +129,8 @@ def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
     return (
         f"{SYSTEM_PROMPT_VO_YEU}\n\n"
         f"Thời gian hiện tại (Việt Nam UTC+7): {chuan_bi_ngu_canh_thoi_gian()}\n"
+        f"Vị trí hiện tại đã lưu của người dùng: {vi_tri['ten_vi_tri']} ({vi_tri['vi_do']:.4f}, {vi_tri['kinh_do']:.4f})\n"
+        f"Nhắc nhở hiện tại trong CSDL (nguồn sự thật duy nhất): {tom_tat_nn}\n"
         f"Thói quen đang theo dõi: {tom_tat_tq}\n"
         f"Kế hoạch hôm nay chưa xong: {tom_tat_kh_ngay}\n"
         f"Kế hoạch tuần này chưa xong: {tom_tat_kh_tuan}"
@@ -178,17 +202,25 @@ def _tao_bo_cong_cu(
         """
         loc = trang_thai if trang_thai in TRANG_THAI_NHAC_HOP_LE else None
         ds = kho.lay_nhac_nho(trang_thai=loc)
-        ket_qua = [
-            {
-                "ma": item["ma"],
-                "cong_viec": item["cong_viec"],
-                "thoi_gian_nhac": chuan_hoa_gio_vn(item["thoi_gian_nhac"]).isoformat(),
-                "quy_tac_lap": item["quy_tac_lap"],
-                "trang_thai": item["trang_thai"],
-            }
-            for item in ds[:20]
-        ]
-        return {"tong_so": len(ket_qua), "danh_sach": ket_qua}
+        hien_tai = gio_hien_tai_vn()
+        ket_qua = []
+        for item in ds[:20]:
+            moc_vn = chuan_hoa_gio_vn(item["thoi_gian_nhac"])
+            ket_qua.append(
+                {
+                    "ma": item["ma"],
+                    "cong_viec": item["cong_viec"],
+                    "thoi_gian_nhac": moc_vn.isoformat(),
+                    "da_qua_gio": moc_vn < hien_tai,
+                    "quy_tac_lap": item["quy_tac_lap"],
+                    "trang_thai": item["trang_thai"],
+                }
+            )
+        return {
+            "gio_hien_tai": hien_tai.isoformat(),
+            "tong_so": len(ket_qua),
+            "danh_sach": ket_qua,
+        }
 
     def hoan_thanh_nhac_nho(
         ma_nhac_nho: Optional[int] = None,
@@ -413,6 +445,40 @@ def _tao_bo_cong_cu(
             "da_hoan_thanh": cap_nhat["da_hoan_thanh"],
         }
 
+    def cap_nhat_vi_tri(ten_dia_diem: str) -> dict[str, Any]:
+        """Cập nhật vị trí hiện tại của người dùng vào CSDL và trả về dự báo thời tiết tại đó.
+
+        Args:
+            ten_dia_diem: Tên tỉnh/thành phố/thị xã tại Việt Nam (ví dụ 'Tiền Giang', 'Mỹ Tho', 'Cần Thơ').
+        """
+        tim_thay = tim_toa_do_dia_diem(ten_dia_diem)
+        if tim_thay is None:
+            return {
+                "thanh_cong": False,
+                "loi": f"Không xác định được tọa độ cho '{ten_dia_diem}'. Hãy thử nhập tên tỉnh/thành phố rõ hơn.",
+            }
+        hien_tai_cai_dat = kho.lay_cai_dat_vi_tri()
+        da_luu = kho.cap_nhat_cai_dat_vi_tri(
+            vi_do=tim_thay["vi_do"],
+            kinh_do=tim_thay["kinh_do"],
+            ten_vi_tri=tim_thay["ten_vi_tri"],
+            bat_nhac_thoi_tiet=hien_tai_cai_dat.get("bat_nhac_thoi_tiet", True),
+        )
+        co_thay_doi[0] = True
+        try:
+            du_lieu = lay_du_lieu_thoi_tiet(
+                vi_do=da_luu["vi_do"], kinh_do=da_luu["kinh_do"], so_ngay=2
+            )
+            hien_tai = gio_hien_tai_vn()
+            return {
+                "thanh_cong": True,
+                "ten_vi_tri": da_luu["ten_vi_tri"],
+                "ca_ngay": phan_tich_du_bao_ca_ngay(du_lieu, moc_hien_tai=hien_tai),
+                "sap_mua_3h": phan_tich_sap_mua(du_lieu, moc_hien_tai=hien_tai, so_gio_toi=3),
+            }
+        except Exception:  # noqa: BLE001
+            return {"thanh_cong": True, "ten_vi_tri": da_luu["ten_vi_tri"]}
+
     def xem_thoi_tiet(ten_dia_diem: Optional[str] = None) -> dict[str, Any]:
         """Xem dự báo thời tiết hôm nay (Sáng/Trưa-Chiều/Tối) và khả năng mưa trong 3 giờ tới.
 
@@ -451,6 +517,7 @@ def _tao_bo_cong_cu(
         tao_ke_hoach,
         xem_ke_hoach,
         hoan_thanh_ke_hoach,
+        cap_nhat_vi_tri,
         xem_thoi_tiet,
     ]
     ban_do = {ham.__name__: ham for ham in danh_sach}

@@ -1013,6 +1013,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const bayGio = Date.now();
     if (bayGio - lanDongBoGanNhatMs < 1500) return;
     lanDongBoGanNhatMs = bayGio;
+    void kiemTraPhienBanMoi();
     dongBoDuLieu(false);
     quanLyThongBao.kiemTraDenHanNgay();
   }
@@ -1049,8 +1050,31 @@ document.addEventListener("DOMContentLoaded", async () => {
     loiMaPin.classList.add("hidden");
   }
 
+  async function kiemTraPhienBanMoi() {
+    try {
+      const sucKhoe = await kiemTraSucKhoe();
+      const phienBanServer = sucKhoe?.phien_ban;
+      const metaEl = document.querySelector('meta[name="app-version"]');
+      const phienBanClient = metaEl ? metaEl.getAttribute("content") : null;
+      if (
+        phienBanServer &&
+        phienBanClient &&
+        phienBanServer !== phienBanClient &&
+        window.sessionStorage.getItem("vo_yeu_da_tai_lai_phien_ban") !== phienBanServer
+      ) {
+        window.sessionStorage.setItem("vo_yeu_da_tai_lai_phien_ban", phienBanServer);
+        window.location.reload();
+        return true;
+      }
+    } catch (_) {
+      // Bỏ qua nếu kiểm tra phiên bản thất bại tạm thời
+    }
+    return false;
+  }
+
   async function taiDuLieuKhoiDau() {
-    await kiemTraSucKhoe();
+    const dangTaiLai = await kiemTraPhienBanMoi();
+    if (dangTaiLai) return;
     await dongBoDuLieu(false);
     await quanLyThongBao.kiemTraSubscriptionHienCo();
     batDauDongBoTuDong();

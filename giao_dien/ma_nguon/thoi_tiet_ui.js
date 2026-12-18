@@ -4,20 +4,15 @@ import {
   capNhatViTriThoiTiet,
   kiemTraSapMuaChuDong,
   layThoiTietHienTai,
+  timDiaDiemThoiTiet,
 } from "./giao_tiep_api.js";
-
-const KHU_VUC_SAN = [
-  { viDo: 10.8231, kinhDo: 106.6297, ten: "TP. Hồ Chí Minh" },
-  { viDo: 10.36, kinhDo: 106.36, ten: "Mỹ Tho, Tiền Giang" },
-  { viDo: 21.0285, kinhDo: 105.8542, ten: "Hà Nội" },
-  { viDo: 16.0544, kinhDo: 108.2022, ten: "Đà Nẵng" },
-  { viDo: 10.0452, kinhDo: 105.7469, ten: "Cần Thơ" },
-];
 
 export function khoiTaoThoiTietUI({ khiCoLoi, khiCanThongBao, khiCoTinMoi }) {
   const nutBatEl = document.getElementById("cd-bat-thoi-tiet");
   const chonKhuVucEl = document.getElementById("cd-chon-khu-vuc");
   const nutLayGpsEl = document.getElementById("cd-lay-gps");
+  const nhapDiaDiemEl = document.getElementById("cd-nhap-dia-diem");
+  const nutTimDiaDiemEl = document.getElementById("cd-tim-dia-diem");
   const tomTatEl = document.getElementById("cd-tom-tat-thoi-tiet");
 
   let viTriHienTai = {
@@ -118,14 +113,47 @@ export function khoiTaoThoiTietUI({ khiCoLoi, khiCanThongBao, khiCoTinMoi }) {
     await taiThoiTiet();
   }
 
-  function timTenGanNhat(viDo, kinhDo) {
-    for (const kv of KHU_VUC_SAN) {
-      const chenh = Math.hypot(kv.viDo - viDo, kv.kinhDo - kinhDo);
-      if (chenh <= 0.2) {
-        return kv.ten;
+  async function timVaLuuDiaDiemTuOInput() {
+    if (!nhapDiaDiemEl) return;
+    const tuKhoa = nhapDiaDiemEl.value.trim();
+    if (!tuKhoa) return;
+    const nhanCu = nutTimDiaDiemEl ? nutTimDiaDiemEl.textContent : "Tìm & lưu";
+    if (nutTimDiaDiemEl) {
+      nutTimDiaDiemEl.disabled = true;
+      nutTimDiaDiemEl.textContent = "Đang tìm...";
+    }
+    try {
+      const ketQua = await timDiaDiemThoiTiet(tuKhoa);
+      await luuViTri(
+        ketQua.vi_do,
+        ketQua.kinh_do,
+        ketQua.ten_vi_tri,
+        viTriHienTai.bat_nhac_thoi_tiet
+      );
+      nhapDiaDiemEl.value = "";
+      if (khiCanThongBao) {
+        khiCanThongBao(`Đã cập nhật khu vực thời tiết: ${ketQua.ten_vi_tri}.`);
+      }
+    } catch (loi) {
+      if (khiCoLoi) khiCoLoi(loi.message || `Không tìm thấy địa điểm "${tuKhoa}".`);
+    } finally {
+      if (nutTimDiaDiemEl) {
+        nutTimDiaDiemEl.disabled = false;
+        nutTimDiaDiemEl.textContent = nhanCu;
       }
     }
-    return "Vị trí hiện tại (GPS)";
+  }
+
+  if (nutTimDiaDiemEl) {
+    nutTimDiaDiemEl.addEventListener("click", timVaLuuDiaDiemTuOInput);
+  }
+  if (nhapDiaDiemEl) {
+    nhapDiaDiemEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void timVaLuuDiaDiemTuOInput();
+      }
+    });
   }
 
   if (nutBatEl) {
@@ -187,10 +215,9 @@ export function khoiTaoThoiTietUI({ khiCoLoi, khiCanThongBao, khiCoTinMoi }) {
           try {
             const viDo = Number(pos.coords.latitude.toFixed(4));
             const kinhDo = Number(pos.coords.longitude.toFixed(4));
-            const ten = timTenGanNhat(viDo, kinhDo);
-            await luuViTri(viDo, kinhDo, ten, viTriHienTai.bat_nhac_thoi_tiet);
+            await luuViTri(viDo, kinhDo, "", viTriHienTai.bat_nhac_thoi_tiet);
             if (khiCanThongBao) {
-              khiCanThongBao(`Đã lưu vị trí GPS (${viDo}, ${kinhDo}).`);
+              khiCanThongBao(`Đã lưu vị trí GPS: ${viTriHienTai.ten_vi_tri}.`);
             }
           } catch (loi) {
             if (khiCoLoi) khiCoLoi(`Không lưu được vị trí GPS: ${loi.message}`);
@@ -204,9 +231,9 @@ export function khoiTaoThoiTietUI({ khiCoLoi, khiCanThongBao, khiCoTinMoi }) {
           nutLayGpsEl.textContent = nhanCu;
           let lyDo = "Không lấy được GPS lúc này.";
           if (err && err.code === 1) {
-            lyDo = "Anh đang tắt quyền vị trí, hãy chọn khu vực ở danh sách bên cạnh nhé.";
+            lyDo = "Anh đang tắt quyền vị trí, hãy chọn hoặc nhập tên tỉnh/thành phố bên cạnh nhé.";
           } else if (err && err.code === 3) {
-            lyDo = "Quá thời gian lấy GPS, anh thử lại hoặc chọn khu vực nhé.";
+            lyDo = "Quá thời gian lấy GPS, anh thử lại hoặc nhập tên tỉnh/thành phố nhé.";
           }
           if (khiCoLoi) khiCoLoi(lyDo);
         },
@@ -215,10 +242,49 @@ export function khoiTaoThoiTietUI({ khiCoLoi, khiCanThongBao, khiCoTinMoi }) {
     });
   }
 
+  async function dongBoGpsNeuDaCapQuyen() {
+    if (!("permissions" in navigator) || !("geolocation" in navigator)) return;
+    try {
+      const quyen = await navigator.permissions.query({ name: "geolocation" });
+      if (quyen.state !== "granted") return;
+
+      const hienTai = await layThoiTietHienTai();
+      const viTriCu = hienTai?.vi_tri || viTriHienTai;
+      await new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            try {
+              const viDo = Number(pos.coords.latitude.toFixed(4));
+              const kinhDo = Number(pos.coords.longitude.toFixed(4));
+              const chenh = Math.hypot((viTriCu.vi_do || 0) - viDo, (viTriCu.kinh_do || 0) - kinhDo);
+              if (chenh > 0.03) {
+                await capNhatViTriThoiTiet({
+                  vi_do: viDo,
+                  kinh_do: kinhDo,
+                  ten_vi_tri: "",
+                  bat_nhac_thoi_tiet: Boolean(viTriCu.bat_nhac_thoi_tiet ?? true),
+                });
+              }
+            } catch (_) {
+              // Bỏ qua nếu cập nhật ngầm chưa thành công
+            } finally {
+              resolve();
+            }
+          },
+          () => resolve(),
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 1800000 }
+        );
+      });
+    } catch (_) {
+      // Bỏ qua nếu trình duyệt không hỗ trợ Permissions API
+    }
+  }
+
   async function kiemTraChuDongKhiMoApp() {
     if (daKiemTraKhoiDau) return;
     daKiemTraKhoiDau = true;
     try {
+      await dongBoGpsNeuDaCapQuyen();
       const ketQua = await kiemTraSapMuaChuDong();
       if (ketQua && (ketQua.trang_thai === "da_nhac" || ketQua.trang_thai === "da_gui") && khiCoTinMoi) {
         await khiCoTinMoi(ketQua);

@@ -167,7 +167,7 @@ class KeHoachDanhSachPhanHoi(BaseModel):
 class ViTriCapNhat(BaseModel):
     vi_do: float = Field(..., ge=-90.0, le=90.0)
     kinh_do: float = Field(..., ge=-180.0, le=180.0)
-    ten_vi_tri: str = Field(..., min_length=1, max_length=120)
+    ten_vi_tri: str = Field(default="", max_length=120)
     bat_nhac_thoi_tiet: bool = True
 
 

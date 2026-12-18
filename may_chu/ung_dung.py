@@ -3,7 +3,14 @@
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from may_chu.cau_hinh import MO_TA_DU_AN, TEN_DU_AN, THU_MUC_GOC, gio_hien_tai_vn, lay_cai_dat
+from may_chu.cau_hinh import (
+    MO_TA_DU_AN,
+    PHIEN_BAN_GIAO_DIEN,
+    TEN_DU_AN,
+    THU_MUC_GOC,
+    gio_hien_tai_vn,
+    lay_cai_dat,
+)
 from may_chu.ket_noi_csdl import KhoDuLieu, lay_kho_du_lieu
 from may_chu.tuyen_duong import (
     ke_hoach,
@@ -38,6 +45,7 @@ def kiem_tra_suc_khoe(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
     cai_dat = lay_cai_dat()
     return {
         "trang_thai": "ok",
+        "phien_ban": PHIEN_BAN_GIAO_DIEN,
         "ten_du_an": cai_dat.ten_du_an,
         "che_do_csdl": kho.ten_che_do,
         "gio_viet_nam": gio_hien_tai_vn().isoformat(),
