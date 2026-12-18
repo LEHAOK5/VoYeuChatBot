@@ -1,0 +1,65 @@
+-- Khởi tạo 5 bảng tiếng Việt chuẩn hóa cho dự án AI Chat PWA "Vợ yêu"
+-- Chạy trực tiếp trên Supabase PostgreSQL (idempotent - an toàn khi chạy lại)
+
+create table if not exists public.tin_nhan (
+    ma bigserial primary key,
+    vai_tro text not null check (vai_tro in ('nguoi_dung', 'tro_ly')),
+    noi_dung text not null,
+    thoi_gian_tao timestamptz not null default now()
+);
+
+create index if not exists idx_tin_nhan_thoi_gian_tao
+    on public.tin_nhan (thoi_gian_tao asc, ma asc);
+
+create table if not exists public.nhac_nho (
+    ma bigserial primary key,
+    cong_viec text not null,
+    thoi_gian_nhac timestamptz not null,
+    quy_tac_lap text not null default 'khong'
+        check (quy_tac_lap in ('khong', 'hang_ngay', 'hang_tuan', 'hang_thang')),
+    trang_thai text not null default 'cho_nhac'
+        check (trang_thai in ('cho_nhac', 'da_gui', 'da_xong', 'hoan')),
+    thoi_gian_tao timestamptz not null default now()
+);
+
+create index if not exists idx_nhac_nho_trang_thai_thoi_gian
+    on public.nhac_nho (trang_thai, thoi_gian_nhac);
+
+create table if not exists public.thoi_quen (
+    ma bigserial primary key,
+    ten_thoi_quen text not null,
+    muc_tieu_ngay integer not null default 1 check (muc_tieu_ngay >= 1),
+    chuoi_hien_tai integer not null default 0 check (chuoi_hien_tai >= 0),
+    chuoi_ky_luc integer not null default 0 check (chuoi_ky_luc >= 0),
+    dang_hoat_dong boolean not null default true,
+    thoi_gian_tao timestamptz not null default now()
+);
+
+create table if not exists public.nhat_ky_thoi_quen (
+    ma bigserial primary key,
+    ma_thoi_quen bigint not null references public.thoi_quen (ma) on delete cascade,
+    ngay_ghi_nhan date not null,
+    da_hoan_thanh boolean not null default true,
+    ghi_chu text,
+    constraint uq_nhat_ky_thoi_quen_ngay unique (ma_thoi_quen, ngay_ghi_nhan)
+);
+
+create index if not exists idx_nhat_ky_thoi_quen_ngay
+    on public.nhat_ky_thoi_quen (ma_thoi_quen, ngay_ghi_nhan desc);
+
+create table if not exists public.thiet_bi_thong_bao (
+    ma bigserial primary key,
+    dia_chi_push text not null unique,
+    khoa_p256dh text not null,
+    khoa_auth text not null,
+    ten_thiet_bi text,
+    thoi_gian_tao timestamptz not null default now()
+);
+
+-- Bật RLS để khóa truy cập công khai từ anon key phía trình duyệt;
+-- Kết nối Backend (Service Role / chủ bảng postgres) vẫn đọc ghi bình thường.
+alter table public.tin_nhan enable row level security;
+alter table public.nhac_nho enable row level security;
+alter table public.thoi_quen enable row level security;
+alter table public.nhat_ky_thoi_quen enable row level security;
+alter table public.thiet_bi_thong_bao enable row level security;

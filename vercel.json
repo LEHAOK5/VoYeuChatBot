@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "giao_dien",
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{giao_dien/**,kiem_thu/**,.venv/**,cong_cu/**,*.docx}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.py"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/lich-tu-dong/tong-ket-ngay",
+      "schedule": "0 15 * * *"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+"""Tuyến đường lập lịch tự động (Vercel Cron & cron-job.org cho Giai đoạn 4)."""
+
+import hmac
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+
+from may_chu.cau_hinh import lay_cai_dat
+from may_chu.dich_vu.lap_lich import thuc_hien_quet_nhac_nho, thuc_hien_tong_ket_ngay
+from may_chu.ket_noi_csdl import KhoDuLieu, lay_kho_du_lieu
+
+router = APIRouter(prefix="/api/lich-tu-dong", tags=["Lịch tự động"])
+
+
+def xac_thuc_cron(
+    request: Request,
+    key: Optional[str] = Query(default=None),
+) -> None:
+    """Xác thực khóa CRON_SECRET qua Authorization Bearer, X-Cron-Secret hoặc query ?key=."""
+    bi_mat = lay_cai_dat().cron_secret
+    if not bi_mat:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Chưa cấu hình CRON_SECRET trên máy chủ.",
+        )
+
+    ung_vien = key or request.headers.get("x-cron-secret", "").strip()
+    if not ung_vien:
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            ung_vien = auth[7:].strip()
+
+    if not ung_vien or not hmac.compare_digest(ung_vien, bi_mat):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Khóa xác thực lịch tự động không hợp lệ.",
+        )
+
+
+@router.get("/quet-nhac-nho", dependencies=[Depends(xac_thuc_cron)])
+def quet_nhac_nho_den_han(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
+    """Quét nhắc nhở đến hạn, gửi Web Push và tạo lịch lặp kế tiếp."""
+    return thuc_hien_quet_nhac_nho(kho=kho, cai_dat=lay_cai_dat())
+
+
+@router.get("/tong-ket-ngay", dependencies=[Depends(xac_thuc_cron)])
+def tong_ket_cuoi_ngay(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
+    """Tổng kết cuối ngày bằng Gemini AI lúc 22:00 VN, lưu tin nhắn và đẩy Web Push."""
+    return thuc_hien_tong_ket_ngay(kho=kho, cai_dat=lay_cai_dat())

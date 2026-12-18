@@ -1,0 +1,887 @@
+"""Lớp kết nối và truy vấn CSDL thống nhất (PostgreSQL Pooler / Supabase API / Lưu tạm cục bộ)."""
+
+from abc import ABC, abstractmethod
+from datetime import date, datetime
+from typing import Any, Optional
+
+import psycopg2
+from psycopg2.extras import RealDictCursor
+
+from may_chu.cau_hinh import chuan_hoa_gio_vn, gio_hien_tai_vn, lay_cai_dat, ngay_hom_nay_vn
+from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
+
+
+def _chuyen_ngay(gia_tri: Any) -> date:
+    if isinstance(gia_tri, datetime):
+        return gia_tri.date()
+    if isinstance(gia_tri, date):
+        return gia_tri
+    return date.fromisoformat(str(gia_tri)[:10])
+
+
+def _chuyen_thoi_gian(gia_tri: Any) -> datetime:
+    if isinstance(gia_tri, datetime):
+        return chuan_hoa_gio_vn(gia_tri)
+    chuoi = str(gia_tri).replace("Z", "+00:00")
+    return chuan_hoa_gio_vn(datetime.fromisoformat(chuoi))
+
+
+class KhoDuLieu(ABC):
+    """Giao diện lưu trữ chung cho toàn bộ ứng dụng Vợ yêu."""
+
+    ten_che_do: str = "chua_xac_dinh"
+
+    @abstractmethod
+    def lay_tin_nhan(self, gioi_han: int = 100) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    def luu_tin_nhan(self, vai_tro: str, noi_dung: str) -> dict[str, Any]: ...
+
+    @abstractmethod
+    def lay_nhac_nho(self, trang_thai: Optional[str] = None) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    def lay_nhac_nho_theo_ma(self, ma: int) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def tao_nhac_nho(
+        self, cong_viec: str, thoi_gian_nhac: datetime, quy_tac_lap: str
+    ) -> dict[str, Any]: ...
+
+    @abstractmethod
+    def cap_nhat_nhac_nho(
+        self,
+        ma: int,
+        trang_thai: str,
+        thoi_gian_nhac: Optional[datetime] = None,
+    ) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def xoa_nhac_nho(self, ma: int) -> bool: ...
+
+    @abstractmethod
+    def lay_thoi_quen(
+        self, ngay_kiem_tra: date, chi_dang_hoat_dong: bool = True
+    ) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    def tao_thoi_quen(self, ten_thoi_quen: str, muc_tieu_ngay: int) -> dict[str, Any]: ...
+
+    @abstractmethod
+    def ghi_nhan_thoi_quen(
+        self,
+        ma_thoi_quen: int,
+        ngay_ghi_nhan: date,
+        da_hoan_thanh: bool,
+        ghi_chu: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def luu_thiet_bi_thong_bao(
+        self,
+        dia_chi_push: str,
+        khoa_p256dh: str,
+        khoa_auth: str,
+        ten_thiet_bi: Optional[str] = None,
+    ) -> dict[str, Any]: ...
+
+    @abstractmethod
+    def lay_thiet_bi_thong_bao(self) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    def lay_nhac_nho_den_han(self, moc_thoi_gian: datetime) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    def xoa_thiet_bi_theo_dia_chi(self, dia_chi_push: str) -> bool: ...
+
+    def tim_thoi_quen_theo_ten(self, ten_thoi_quen: str) -> Optional[dict[str, Any]]:
+        """Tìm thói quen đang hoạt động khớp theo tên (ưu tiên khớp chính xác, rồi chứa từ khóa)."""
+        muc_tieu = " ".join(ten_thoi_quen.strip().casefold().split())
+        if not muc_tieu:
+            return None
+        danh_sach = self.lay_thoi_quen(ngay_kiem_tra=ngay_hom_nay_vn(), chi_dang_hoat_dong=True)
+        for item in danh_sach:
+            ten_item = " ".join(str(item["ten_thoi_quen"]).strip().casefold().split())
+            if ten_item == muc_tieu:
+                return item
+        for item in danh_sach:
+            ten_item = " ".join(str(item["ten_thoi_quen"]).strip().casefold().split())
+            if muc_tieu in ten_item or ten_item in muc_tieu:
+                return item
+        return None
+
+    def tim_nhac_nho_theo_tu_khoa(
+        self, tu_khoa: str, trang_thai: Optional[str] = "cho_nhac"
+    ) -> Optional[dict[str, Any]]:
+        """Tìm nhắc nhở khớp theo từ khóa trong công việc."""
+        muc_tieu = " ".join(tu_khoa.strip().casefold().split())
+        if not muc_tieu:
+            return None
+        danh_sach = self.lay_nhac_nho(trang_thai=trang_thai)
+        for item in danh_sach:
+            cv = " ".join(str(item["cong_viec"]).strip().casefold().split())
+            if cv == muc_tieu:
+                return item
+        for item in danh_sach:
+            cv = " ".join(str(item["cong_viec"]).strip().casefold().split())
+            if muc_tieu in cv or cv in muc_tieu:
+                return item
+        return None
+
+
+class KhoPostgres(KhoDuLieu):
+    """Truy vấn trực tiếp PostgreSQL (Supabase Shared Pooler) qua psycopg2."""
+
+    ten_che_do = "supabase_postgres"
+
+    def __init__(self, database_url: str) -> None:
+        self._database_url = database_url
+
+    def _ket_noi(self):
+        tham_so: dict[str, Any] = {"connect_timeout": 10}
+        la_cuc_bo = "localhost" in self._database_url or "127.0.0.1" in self._database_url
+        if "sslmode=" not in self._database_url and not la_cuc_bo:
+            tham_so["sslmode"] = "require"
+        return psycopg2.connect(self._database_url, **tham_so)
+
+    def _thuc_thi(self, sql: str, params: tuple[Any, ...] = (), lay_mot: bool = False):
+        conn = self._ket_noi()
+        try:
+            with conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    cur.execute(sql, params)
+                    if cur.description is None:
+                        return None
+                    if lay_mot:
+                        row = cur.fetchone()
+                        return dict(row) if row is not None else None
+                    return [dict(r) for r in cur.fetchall()]
+        finally:
+            conn.close()
+
+    def lay_tin_nhan(self, gioi_han: int = 100) -> list[dict[str, Any]]:
+        rows = self._thuc_thi(
+            """
+            SELECT ma, vai_tro, noi_dung, thoi_gian_tao
+            FROM (
+                SELECT ma, vai_tro, noi_dung, thoi_gian_tao
+                FROM public.tin_nhan
+                ORDER BY thoi_gian_tao DESC, ma DESC
+                LIMIT %s
+            ) sub
+            ORDER BY thoi_gian_tao ASC, ma ASC
+            """,
+            (gioi_han,),
+        )
+        return rows or []
+
+    def luu_tin_nhan(self, vai_tro: str, noi_dung: str) -> dict[str, Any]:
+        row = self._thuc_thi(
+            """
+            INSERT INTO public.tin_nhan (vai_tro, noi_dung)
+            VALUES (%s, %s)
+            RETURNING ma, vai_tro, noi_dung, thoi_gian_tao
+            """,
+            (vai_tro, noi_dung),
+            lay_mot=True,
+        )
+        assert row is not None
+        return row
+
+    def lay_nhac_nho(self, trang_thai: Optional[str] = None) -> list[dict[str, Any]]:
+        if trang_thai:
+            rows = self._thuc_thi(
+                """
+                SELECT ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao
+                FROM public.nhac_nho
+                WHERE trang_thai = %s
+                ORDER BY thoi_gian_nhac ASC, ma ASC
+                """,
+                (trang_thai,),
+            )
+        else:
+            rows = self._thuc_thi(
+                """
+                SELECT ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao
+                FROM public.nhac_nho
+                ORDER BY
+                    CASE WHEN trang_thai = 'da_xong' THEN 1 ELSE 0 END ASC,
+                    thoi_gian_nhac ASC,
+                    ma ASC
+                """
+            )
+        return rows or []
+
+    def lay_nhac_nho_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        return self._thuc_thi(
+            """
+            SELECT ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao
+            FROM public.nhac_nho
+            WHERE ma = %s
+            """,
+            (ma,),
+            lay_mot=True,
+        )
+
+    def tao_nhac_nho(
+        self, cong_viec: str, thoi_gian_nhac: datetime, quy_tac_lap: str
+    ) -> dict[str, Any]:
+        row = self._thuc_thi(
+            """
+            INSERT INTO public.nhac_nho (cong_viec, thoi_gian_nhac, quy_tac_lap)
+            VALUES (%s, %s, %s)
+            RETURNING ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao
+            """,
+            (cong_viec, chuan_hoa_gio_vn(thoi_gian_nhac), quy_tac_lap),
+            lay_mot=True,
+        )
+        assert row is not None
+        return row
+
+    def cap_nhat_nhac_nho(
+        self,
+        ma: int,
+        trang_thai: str,
+        thoi_gian_nhac: Optional[datetime] = None,
+    ) -> Optional[dict[str, Any]]:
+        if thoi_gian_nhac is not None:
+            return self._thuc_thi(
+                """
+                UPDATE public.nhac_nho
+                SET trang_thai = %s, thoi_gian_nhac = %s
+                WHERE ma = %s
+                RETURNING ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao
+                """,
+                (trang_thai, chuan_hoa_gio_vn(thoi_gian_nhac), ma),
+                lay_mot=True,
+            )
+        return self._thuc_thi(
+            """
+            UPDATE public.nhac_nho
+            SET trang_thai = %s
+            WHERE ma = %s
+            RETURNING ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao
+            """,
+            (trang_thai, ma),
+            lay_mot=True,
+        )
+
+    def xoa_nhac_nho(self, ma: int) -> bool:
+        row = self._thuc_thi(
+            "DELETE FROM public.nhac_nho WHERE ma = %s RETURNING ma",
+            (ma,),
+            lay_mot=True,
+        )
+        return row is not None
+
+    def lay_thoi_quen(
+        self, ngay_kiem_tra: date, chi_dang_hoat_dong: bool = True
+    ) -> list[dict[str, Any]]:
+        dieu_kien = "WHERE tq.dang_hoat_dong = TRUE" if chi_dang_hoat_dong else ""
+        rows = self._thuc_thi(
+            f"""
+            SELECT
+                tq.ma,
+                tq.ten_thoi_quen,
+                tq.muc_tieu_ngay,
+                tq.chuoi_hien_tai,
+                tq.chuoi_ky_luc,
+                tq.dang_hoat_dong,
+                tq.thoi_gian_tao,
+                COALESCE(nk.da_hoan_thanh, FALSE) AS da_hoan_thanh_hom_nay
+            FROM public.thoi_quen tq
+            LEFT JOIN public.nhat_ky_thoi_quen nk
+                ON nk.ma_thoi_quen = tq.ma AND nk.ngay_ghi_nhan = %s
+            {dieu_kien}
+            ORDER BY tq.ma ASC
+            """,
+            (ngay_kiem_tra,),
+        )
+        return rows or []
+
+    def tao_thoi_quen(self, ten_thoi_quen: str, muc_tieu_ngay: int) -> dict[str, Any]:
+        row = self._thuc_thi(
+            """
+            INSERT INTO public.thoi_quen (ten_thoi_quen, muc_tieu_ngay)
+            VALUES (%s, %s)
+            RETURNING ma, ten_thoi_quen, muc_tieu_ngay, chuoi_hien_tai, chuoi_ky_luc,
+                      dang_hoat_dong, thoi_gian_tao
+            """,
+            (ten_thoi_quen, muc_tieu_ngay),
+            lay_mot=True,
+        )
+        assert row is not None
+        row["da_hoan_thanh_hom_nay"] = False
+        return row
+
+    def ghi_nhan_thoi_quen(
+        self,
+        ma_thoi_quen: int,
+        ngay_ghi_nhan: date,
+        da_hoan_thanh: bool,
+        ghi_chu: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        conn = self._ket_noi()
+        try:
+            with conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    cur.execute(
+                        "SELECT ma, chuoi_ky_luc FROM public.thoi_quen WHERE ma = %s",
+                        (ma_thoi_quen,),
+                    )
+                    thoi_quen = cur.fetchone()
+                    if thoi_quen is None:
+                        return None
+
+                    cur.execute(
+                        """
+                        INSERT INTO public.nhat_ky_thoi_quen
+                            (ma_thoi_quen, ngay_ghi_nhan, da_hoan_thanh, ghi_chu)
+                        VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (ma_thoi_quen, ngay_ghi_nhan)
+                        DO UPDATE SET
+                            da_hoan_thanh = EXCLUDED.da_hoan_thanh,
+                            ghi_chu = COALESCE(EXCLUDED.ghi_chu, public.nhat_ky_thoi_quen.ghi_chu)
+                        """,
+                        (ma_thoi_quen, ngay_ghi_nhan, da_hoan_thanh, ghi_chu),
+                    )
+
+                    cur.execute(
+                        """
+                        SELECT ngay_ghi_nhan
+                        FROM public.nhat_ky_thoi_quen
+                        WHERE ma_thoi_quen = %s AND da_hoan_thanh = TRUE
+                        """,
+                        (ma_thoi_quen,),
+                    )
+                    cac_ngay = [_chuyen_ngay(r["ngay_ghi_nhan"]) for r in cur.fetchall()]
+                    chuoi_hien_tai, ky_luc_tinh = tinh_chuoi_tu_ngay(
+                        cac_ngay, ngay_moc=ngay_hom_nay_vn()
+                    )
+                    ky_luc_moi = max(int(thoi_quen["chuoi_ky_luc"]), ky_luc_tinh)
+
+                    cur.execute(
+                        """
+                        UPDATE public.thoi_quen
+                        SET chuoi_hien_tai = %s, chuoi_ky_luc = %s
+                        WHERE ma = %s
+                        RETURNING ma, ten_thoi_quen, muc_tieu_ngay, chuoi_hien_tai,
+                                  chuoi_ky_luc, dang_hoat_dong, thoi_gian_tao
+                        """,
+                        (chuoi_hien_tai, ky_luc_moi, ma_thoi_quen),
+                    )
+                    cap_nhat = dict(cur.fetchone())
+                    cap_nhat["da_hoan_thanh_hom_nay"] = da_hoan_thanh
+                    return cap_nhat
+        finally:
+            conn.close()
+
+    def luu_thiet_bi_thong_bao(
+        self,
+        dia_chi_push: str,
+        khoa_p256dh: str,
+        khoa_auth: str,
+        ten_thiet_bi: Optional[str] = None,
+    ) -> dict[str, Any]:
+        row = self._thuc_thi(
+            """
+            INSERT INTO public.thiet_bi_thong_bao
+                (dia_chi_push, khoa_p256dh, khoa_auth, ten_thiet_bi)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (dia_chi_push)
+            DO UPDATE SET
+                khoa_p256dh = EXCLUDED.khoa_p256dh,
+                khoa_auth = EXCLUDED.khoa_auth,
+                ten_thiet_bi = COALESCE(EXCLUDED.ten_thiet_bi, public.thiet_bi_thong_bao.ten_thiet_bi)
+            RETURNING ma, dia_chi_push, khoa_p256dh, khoa_auth, ten_thiet_bi, thoi_gian_tao
+            """,
+            (dia_chi_push, khoa_p256dh, khoa_auth, ten_thiet_bi),
+            lay_mot=True,
+        )
+        assert row is not None
+        return row
+
+    def lay_thiet_bi_thong_bao(self) -> list[dict[str, Any]]:
+        rows = self._thuc_thi(
+            """
+            SELECT ma, dia_chi_push, khoa_p256dh, khoa_auth, ten_thiet_bi, thoi_gian_tao
+            FROM public.thiet_bi_thong_bao
+            ORDER BY ma ASC
+            """
+        )
+        return rows or []
+
+    def lay_nhac_nho_den_han(self, moc_thoi_gian: datetime) -> list[dict[str, Any]]:
+        rows = self._thuc_thi(
+            """
+            SELECT ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao
+            FROM public.nhac_nho
+            WHERE trang_thai = 'cho_nhac' AND thoi_gian_nhac <= %s
+            ORDER BY thoi_gian_nhac ASC, ma ASC
+            """,
+            (chuan_hoa_gio_vn(moc_thoi_gian),),
+        )
+        return rows or []
+
+    def xoa_thiet_bi_theo_dia_chi(self, dia_chi_push: str) -> bool:
+        row = self._thuc_thi(
+            "DELETE FROM public.thiet_bi_thong_bao WHERE dia_chi_push = %s RETURNING ma",
+            (dia_chi_push,),
+            lay_mot=True,
+        )
+        return row is not None
+
+
+class KhoSupabase(KhoDuLieu):
+    """Truy vấn Supabase qua supabase-py (HTTPS API)."""
+
+    ten_che_do = "supabase_api"
+
+    def __init__(self, supabase_url: str, supabase_key: str) -> None:
+        from supabase import create_client
+
+        self._client = create_client(supabase_url, supabase_key)
+
+    def lay_tin_nhan(self, gioi_han: int = 100) -> list[dict[str, Any]]:
+        res = (
+            self._client.table("tin_nhan")
+            .select("ma, vai_tro, noi_dung, thoi_gian_tao")
+            .order("thoi_gian_tao", desc=True)
+            .order("ma", desc=True)
+            .limit(gioi_han)
+            .execute()
+        )
+        rows = list(reversed(res.data or []))
+        for r in rows:
+            r["thoi_gian_tao"] = _chuyen_thoi_gian(r["thoi_gian_tao"])
+        return rows
+
+    def luu_tin_nhan(self, vai_tro: str, noi_dung: str) -> dict[str, Any]:
+        res = (
+            self._client.table("tin_nhan")
+            .insert({"vai_tro": vai_tro, "noi_dung": noi_dung})
+            .execute()
+        )
+        row = dict(res.data[0])
+        row["thoi_gian_tao"] = _chuyen_thoi_gian(row["thoi_gian_tao"])
+        return row
+
+    def lay_nhac_nho(self, trang_thai: Optional[str] = None) -> list[dict[str, Any]]:
+        q = self._client.table("nhac_nho").select(
+            "ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao"
+        )
+        if trang_thai:
+            q = q.eq("trang_thai", trang_thai)
+        res = q.order("thoi_gian_nhac", desc=False).execute()
+        rows = []
+        for r in res.data or []:
+            item = dict(r)
+            item["thoi_gian_nhac"] = _chuyen_thoi_gian(item["thoi_gian_nhac"])
+            item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+            rows.append(item)
+        return rows
+
+    def lay_nhac_nho_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        res = (
+            self._client.table("nhac_nho")
+            .select("ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao")
+            .eq("ma", ma)
+            .limit(1)
+            .execute()
+        )
+        if not res.data:
+            return None
+        item = dict(res.data[0])
+        item["thoi_gian_nhac"] = _chuyen_thoi_gian(item["thoi_gian_nhac"])
+        item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+        return item
+
+    def tao_nhac_nho(
+        self, cong_viec: str, thoi_gian_nhac: datetime, quy_tac_lap: str
+    ) -> dict[str, Any]:
+        res = (
+            self._client.table("nhac_nho")
+            .insert(
+                {
+                    "cong_viec": cong_viec,
+                    "thoi_gian_nhac": chuan_hoa_gio_vn(thoi_gian_nhac).isoformat(),
+                    "quy_tac_lap": quy_tac_lap,
+                }
+            )
+            .execute()
+        )
+        item = dict(res.data[0])
+        item["thoi_gian_nhac"] = _chuyen_thoi_gian(item["thoi_gian_nhac"])
+        item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+        return item
+
+    def cap_nhat_nhac_nho(
+        self,
+        ma: int,
+        trang_thai: str,
+        thoi_gian_nhac: Optional[datetime] = None,
+    ) -> Optional[dict[str, Any]]:
+        du_lieu: dict[str, Any] = {"trang_thai": trang_thai}
+        if thoi_gian_nhac is not None:
+            du_lieu["thoi_gian_nhac"] = chuan_hoa_gio_vn(thoi_gian_nhac).isoformat()
+        res = (
+            self._client.table("nhac_nho").update(du_lieu).eq("ma", ma).execute()
+        )
+        if not res.data:
+            return None
+        item = dict(res.data[0])
+        item["thoi_gian_nhac"] = _chuyen_thoi_gian(item["thoi_gian_nhac"])
+        item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+        return item
+
+    def xoa_nhac_nho(self, ma: int) -> bool:
+        res = self._client.table("nhac_nho").delete().eq("ma", ma).execute()
+        return bool(res.data)
+
+    def lay_thoi_quen(
+        self, ngay_kiem_tra: date, chi_dang_hoat_dong: bool = True
+    ) -> list[dict[str, Any]]:
+        q = self._client.table("thoi_quen").select(
+            "ma, ten_thoi_quen, muc_tieu_ngay, chuoi_hien_tai, chuoi_ky_luc, dang_hoat_dong, thoi_gian_tao"
+        )
+        if chi_dang_hoat_dong:
+            q = q.eq("dang_hoat_dong", True)
+        res = q.order("ma", desc=False).execute()
+
+        nhat_ky = (
+            self._client.table("nhat_ky_thoi_quen")
+            .select("ma_thoi_quen, da_hoan_thanh")
+            .eq("ngay_ghi_nhan", ngay_kiem_tra.isoformat())
+            .execute()
+        )
+        trang_thai_ngay = {
+            r["ma_thoi_quen"]: bool(r["da_hoan_thanh"]) for r in (nhat_ky.data or [])
+        }
+        ket_qua = []
+        for r in res.data or []:
+            item = dict(r)
+            item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+            item["da_hoan_thanh_hom_nay"] = trang_thai_ngay.get(item["ma"], False)
+            ket_qua.append(item)
+        return ket_qua
+
+    def tao_thoi_quen(self, ten_thoi_quen: str, muc_tieu_ngay: int) -> dict[str, Any]:
+        res = (
+            self._client.table("thoi_quen")
+            .insert({"ten_thoi_quen": ten_thoi_quen, "muc_tieu_ngay": muc_tieu_ngay})
+            .execute()
+        )
+        item = dict(res.data[0])
+        item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+        item["da_hoan_thanh_hom_nay"] = False
+        return item
+
+    def ghi_nhan_thoi_quen(
+        self,
+        ma_thoi_quen: int,
+        ngay_ghi_nhan: date,
+        da_hoan_thanh: bool,
+        ghi_chu: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        tq_res = (
+            self._client.table("thoi_quen")
+            .select("ma, chuoi_ky_luc")
+            .eq("ma", ma_thoi_quen)
+            .limit(1)
+            .execute()
+        )
+        if not tq_res.data:
+            return None
+        ky_luc_cu = int(tq_res.data[0]["chuoi_ky_luc"])
+
+        self._client.table("nhat_ky_thoi_quen").upsert(
+            {
+                "ma_thoi_quen": ma_thoi_quen,
+                "ngay_ghi_nhan": ngay_ghi_nhan.isoformat(),
+                "da_hoan_thanh": da_hoan_thanh,
+                "ghi_chu": ghi_chu,
+            },
+            on_conflict="ma_thoi_quen,ngay_ghi_nhan",
+        ).execute()
+
+        logs = (
+            self._client.table("nhat_ky_thoi_quen")
+            .select("ngay_ghi_nhan")
+            .eq("ma_thoi_quen", ma_thoi_quen)
+            .eq("da_hoan_thanh", True)
+            .execute()
+        )
+        cac_ngay = [_chuyen_ngay(r["ngay_ghi_nhan"]) for r in (logs.data or [])]
+        chuoi_hien_tai, ky_luc_tinh = tinh_chuoi_tu_ngay(
+            cac_ngay, ngay_moc=ngay_hom_nay_vn()
+        )
+        ky_luc_moi = max(ky_luc_cu, ky_luc_tinh)
+
+        upd = (
+            self._client.table("thoi_quen")
+            .update({"chuoi_hien_tai": chuoi_hien_tai, "chuoi_ky_luc": ky_luc_moi})
+            .eq("ma", ma_thoi_quen)
+            .execute()
+        )
+        item = dict(upd.data[0])
+        item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+        item["da_hoan_thanh_hom_nay"] = da_hoan_thanh
+        return item
+
+    def luu_thiet_bi_thong_bao(
+        self,
+        dia_chi_push: str,
+        khoa_p256dh: str,
+        khoa_auth: str,
+        ten_thiet_bi: Optional[str] = None,
+    ) -> dict[str, Any]:
+        res = (
+            self._client.table("thiet_bi_thong_bao")
+            .upsert(
+                {
+                    "dia_chi_push": dia_chi_push,
+                    "khoa_p256dh": khoa_p256dh,
+                    "khoa_auth": khoa_auth,
+                    "ten_thiet_bi": ten_thiet_bi,
+                },
+                on_conflict="dia_chi_push",
+            )
+            .execute()
+        )
+        item = dict(res.data[0])
+        item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+        return item
+
+    def lay_thiet_bi_thong_bao(self) -> list[dict[str, Any]]:
+        res = (
+            self._client.table("thiet_bi_thong_bao")
+            .select("ma, dia_chi_push, khoa_p256dh, khoa_auth, ten_thiet_bi, thoi_gian_tao")
+            .order("ma", desc=False)
+            .execute()
+        )
+        return [dict(r) for r in (res.data or [])]
+
+    def lay_nhac_nho_den_han(self, moc_thoi_gian: datetime) -> list[dict[str, Any]]:
+        res = (
+            self._client.table("nhac_nho")
+            .select("ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao")
+            .eq("trang_thai", "cho_nhac")
+            .lte("thoi_gian_nhac", chuan_hoa_gio_vn(moc_thoi_gian).isoformat())
+            .order("thoi_gian_nhac", desc=False)
+            .execute()
+        )
+        rows = []
+        for r in res.data or []:
+            item = dict(r)
+            item["thoi_gian_nhac"] = _chuyen_thoi_gian(item["thoi_gian_nhac"])
+            item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+            rows.append(item)
+        return rows
+
+    def xoa_thiet_bi_theo_dia_chi(self, dia_chi_push: str) -> bool:
+        res = (
+            self._client.table("thiet_bi_thong_bao")
+            .delete()
+            .eq("dia_chi_push", dia_chi_push)
+            .execute()
+        )
+        return bool(res.data)
+
+
+class KhoTamCucBo(KhoDuLieu):
+    """Kho lưu trữ tạm trong RAM dành riêng cho kiểm thử tự động và chạy thử khi chưa nối DB."""
+
+    ten_che_do = "tam_cuc_bo"
+
+    def __init__(self) -> None:
+        self._tin_nhan: list[dict[str, Any]] = []
+        self._nhac_nho: list[dict[str, Any]] = []
+        self._thoi_quen: list[dict[str, Any]] = []
+        self._nhat_ky: dict[tuple[int, date], dict[str, Any]] = {}
+        self._thiet_bi: dict[str, dict[str, Any]] = {}
+        self._dem = {"tin_nhan": 0, "nhac_nho": 0, "thoi_quen": 0, "thiet_bi": 0}
+
+    def _ma_ke_tiep(self, bang: str) -> int:
+        self._dem[bang] += 1
+        return self._dem[bang]
+
+    def lay_tin_nhan(self, gioi_han: int = 100) -> list[dict[str, Any]]:
+        return [dict(x) for x in self._tin_nhan[-gioi_han:]]
+
+    def luu_tin_nhan(self, vai_tro: str, noi_dung: str) -> dict[str, Any]:
+        item = {
+            "ma": self._ma_ke_tiep("tin_nhan"),
+            "vai_tro": vai_tro,
+            "noi_dung": noi_dung,
+            "thoi_gian_tao": gio_hien_tai_vn(),
+        }
+        self._tin_nhan.append(item)
+        return dict(item)
+
+    def lay_nhac_nho(self, trang_thai: Optional[str] = None) -> list[dict[str, Any]]:
+        ds = [
+            dict(x)
+            for x in self._nhac_nho
+            if trang_thai is None or x["trang_thai"] == trang_thai
+        ]
+        ds.sort(key=lambda x: (1 if x["trang_thai"] == "da_xong" else 0, x["thoi_gian_nhac"], x["ma"]))
+        return ds
+
+    def lay_nhac_nho_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        for item in self._nhac_nho:
+            if item["ma"] == ma:
+                return dict(item)
+        return None
+
+    def tao_nhac_nho(
+        self, cong_viec: str, thoi_gian_nhac: datetime, quy_tac_lap: str
+    ) -> dict[str, Any]:
+        item = {
+            "ma": self._ma_ke_tiep("nhac_nho"),
+            "cong_viec": cong_viec,
+            "thoi_gian_nhac": chuan_hoa_gio_vn(thoi_gian_nhac),
+            "quy_tac_lap": quy_tac_lap,
+            "trang_thai": "cho_nhac",
+            "thoi_gian_tao": gio_hien_tai_vn(),
+        }
+        self._nhac_nho.append(item)
+        return dict(item)
+
+    def cap_nhat_nhac_nho(
+        self,
+        ma: int,
+        trang_thai: str,
+        thoi_gian_nhac: Optional[datetime] = None,
+    ) -> Optional[dict[str, Any]]:
+        for item in self._nhac_nho:
+            if item["ma"] == ma:
+                item["trang_thai"] = trang_thai
+                if thoi_gian_nhac is not None:
+                    item["thoi_gian_nhac"] = chuan_hoa_gio_vn(thoi_gian_nhac)
+                return dict(item)
+        return None
+
+    def xoa_nhac_nho(self, ma: int) -> bool:
+        for i, item in enumerate(self._nhac_nho):
+            if item["ma"] == ma:
+                self._nhac_nho.pop(i)
+                return True
+        return False
+
+    def lay_thoi_quen(
+        self, ngay_kiem_tra: date, chi_dang_hoat_dong: bool = True
+    ) -> list[dict[str, Any]]:
+        ket_qua = []
+        for item in self._thoi_quen:
+            if chi_dang_hoat_dong and not item["dang_hoat_dong"]:
+                continue
+            ban_sao = dict(item)
+            nk = self._nhat_ky.get((item["ma"], ngay_kiem_tra))
+            ban_sao["da_hoan_thanh_hom_nay"] = bool(nk and nk["da_hoan_thanh"])
+            ket_qua.append(ban_sao)
+        return ket_qua
+
+    def tao_thoi_quen(self, ten_thoi_quen: str, muc_tieu_ngay: int) -> dict[str, Any]:
+        item = {
+            "ma": self._ma_ke_tiep("thoi_quen"),
+            "ten_thoi_quen": ten_thoi_quen,
+            "muc_tieu_ngay": muc_tieu_ngay,
+            "chuoi_hien_tai": 0,
+            "chuoi_ky_luc": 0,
+            "dang_hoat_dong": True,
+            "thoi_gian_tao": gio_hien_tai_vn(),
+        }
+        self._thoi_quen.append(item)
+        ban_sao = dict(item)
+        ban_sao["da_hoan_thanh_hom_nay"] = False
+        return ban_sao
+
+    def ghi_nhan_thoi_quen(
+        self,
+        ma_thoi_quen: int,
+        ngay_ghi_nhan: date,
+        da_hoan_thanh: bool,
+        ghi_chu: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        thoi_quen = next((x for x in self._thoi_quen if x["ma"] == ma_thoi_quen), None)
+        if thoi_quen is None:
+            return None
+
+        self._nhat_ky[(ma_thoi_quen, ngay_ghi_nhan)] = {
+            "da_hoan_thanh": da_hoan_thanh,
+            "ghi_chu": ghi_chu,
+        }
+        cac_ngay = [
+            ngay
+            for (ma_tq, ngay), nk in self._nhat_ky.items()
+            if ma_tq == ma_thoi_quen and nk["da_hoan_thanh"]
+        ]
+        chuoi_hien_tai, ky_luc_tinh = tinh_chuoi_tu_ngay(
+            cac_ngay, ngay_moc=ngay_hom_nay_vn()
+        )
+        thoi_quen["chuoi_hien_tai"] = chuoi_hien_tai
+        thoi_quen["chuoi_ky_luc"] = max(thoi_quen["chuoi_ky_luc"], ky_luc_tinh)
+        ban_sao = dict(thoi_quen)
+        ban_sao["da_hoan_thanh_hom_nay"] = da_hoan_thanh
+        return ban_sao
+
+    def luu_thiet_bi_thong_bao(
+        self,
+        dia_chi_push: str,
+        khoa_p256dh: str,
+        khoa_auth: str,
+        ten_thiet_bi: Optional[str] = None,
+    ) -> dict[str, Any]:
+        hien_co = self._thiet_bi.get(dia_chi_push)
+        ma = hien_co["ma"] if hien_co else self._ma_ke_tiep("thiet_bi")
+        item = {
+            "ma": ma,
+            "dia_chi_push": dia_chi_push,
+            "khoa_p256dh": khoa_p256dh,
+            "khoa_auth": khoa_auth,
+            "ten_thiet_bi": ten_thiet_bi,
+            "thoi_gian_tao": gio_hien_tai_vn(),
+        }
+        self._thiet_bi[dia_chi_push] = item
+        return dict(item)
+
+    def lay_thiet_bi_thong_bao(self) -> list[dict[str, Any]]:
+        return [dict(x) for x in self._thiet_bi.values()]
+
+    def lay_nhac_nho_den_han(self, moc_thoi_gian: datetime) -> list[dict[str, Any]]:
+        moc = chuan_hoa_gio_vn(moc_thoi_gian)
+        ds = [
+            dict(x)
+            for x in self._nhac_nho
+            if x["trang_thai"] == "cho_nhac" and chuan_hoa_gio_vn(x["thoi_gian_nhac"]) <= moc
+        ]
+        ds.sort(key=lambda x: (x["thoi_gian_nhac"], x["ma"]))
+        return ds
+
+    def xoa_thiet_bi_theo_dia_chi(self, dia_chi_push: str) -> bool:
+        return self._thiet_bi.pop(dia_chi_push, None) is not None
+
+
+_kho_mac_dinh: Optional[KhoDuLieu] = None
+
+
+def tao_kho_mac_dinh() -> KhoDuLieu:
+    """Khởi tạo kho dữ liệu phù hợp theo biến môi trường."""
+    cai_dat = lay_cai_dat()
+    if cai_dat.database_url:
+        return KhoPostgres(cai_dat.database_url)
+    if cai_dat.supabase_url and cai_dat.supabase_key:
+        return KhoSupabase(cai_dat.supabase_url, cai_dat.supabase_key)
+    if cai_dat.la_vercel:
+        raise RuntimeError(
+            "Thiếu biến môi trường DATABASE_URL hoặc SUPABASE_URL/SUPABASE_KEY trên Vercel."
+        )
+    return KhoTamCucBo()
+
+
+def lay_kho_du_lieu() -> KhoDuLieu:
+    """Dependency FastAPI trả về kho dữ liệu hiện hành."""
+    global _kho_mac_dinh
+    if _kho_mac_dinh is None:
+        _kho_mac_dinh = tao_kho_mac_dinh()
+    return _kho_mac_dinh

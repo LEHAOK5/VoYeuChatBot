@@ -1,0 +1,467 @@
+"""Bộ kiểm thử tự động cho nền tảng Giai đoạn 1 của ứng dụng Vợ yêu."""
+
+from datetime import date, datetime, timedelta
+from pathlib import Path
+import sys
+
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+from google.genai import types
+from pywebpush import WebPushException
+import pytest
+
+THU_MUC_GOC = Path(__file__).resolve().parent.parent
+if str(THU_MUC_GOC) not in sys.path:
+    sys.path.insert(0, str(THU_MUC_GOC))
+
+from api.index import app
+from may_chu import cau_hinh
+from may_chu.dich_vu import gui_thong_bao, lap_lich, xu_ly_ai
+from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
+from may_chu.ket_noi_csdl import KhoTamCucBo, lay_kho_du_lieu
+
+
+@pytest.fixture()
+def kho_tam():
+    return KhoTamCucBo()
+
+
+@pytest.fixture()
+def client(kho_tam: KhoTamCucBo, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("MA_PIN_CA_NHAN", "")
+    cau_hinh.lay_cai_dat.cache_clear()
+    app.dependency_overrides[lay_kho_du_lieu] = lambda: kho_tam
+    with TestClient(app) as tc:
+        yield tc
+    app.dependency_overrides.clear()
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_tinh_chuoi_thoi_quen():
+    hom_nay = date(2026, 12, 18)
+    assert tinh_chuoi_tu_ngay([], hom_nay) == (0, 0)
+
+    # Chuỗi 3 ngày liên tiếp tính tới hôm nay
+    ngay_lien_tiep = [
+        date(2026, 12, 16),
+        date(2026, 12, 17),
+        date(2026, 12, 18),
+    ]
+    assert tinh_chuoi_tu_ngay(ngay_lien_tiep, hom_nay) == (3, 3)
+
+    # Hôm nay chưa check-in nhưng hôm qua có check-in -> chuỗi vẫn giữ 2
+    assert tinh_chuoi_tu_ngay([date(2026, 12, 16), date(2026, 12, 17)], hom_nay) == (2, 2)
+
+    # Chuỗi từng đạt 4 ngày trong quá khứ rồi đứt quãng
+    lich_su_cu = [
+        date(2026, 12, 1),
+        date(2026, 12, 2),
+        date(2026, 12, 3),
+        date(2026, 12, 4),
+        date(2026, 12, 18),
+    ]
+    assert tinh_chuoi_tu_ngay(lich_su_cu, hom_nay) == (1, 4)
+
+
+def test_suc_khoe_va_tai_nguyen_tinh(client: TestClient):
+    res = client.get("/api/suc-khoe")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["trang_thai"] == "ok"
+    assert body["ten_du_an"] == "Vợ yêu"
+    assert body["che_do_csdl"] == "tam_cuc_bo"
+
+    trang_chu = client.get("/")
+    assert trang_chu.status_code == 200
+    assert "Vợ yêu" in trang_chu.text
+    assert "#1A1AFF" in trang_chu.text
+
+    manifest = client.get("/manifest.json")
+    assert manifest.status_code == 200
+    assert manifest.json()["name"] == "Vợ yêu"
+    assert manifest.json()["short_name"] == "Vợ yêu"
+    assert manifest.json()["theme_color"] == "#1A1AFF"
+
+    assert client.get("/dich-vu-nen.js").status_code == 200
+    assert client.get("/bieu_tuong/icon-192.png").status_code == 200
+
+
+def test_luong_tro_chuyen_va_lich_su(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    assert client.get("/api/tin-nhan").json() == []
+
+    rong = client.post("/api/tro-chuyen", json={"noi_dung": "   "})
+    assert rong.status_code == 422
+
+    gui = client.post("/api/tro-chuyen", json={"noi_dung": "Chào Vợ yêu nhé"})
+    assert gui.status_code == 200
+    du_lieu = gui.json()
+    assert du_lieu["tin_nhan_nguoi_dung"]["vai_tro"] == "nguoi_dung"
+    assert du_lieu["tin_nhan_tro_ly"]["vai_tro"] == "tro_ly"
+    assert du_lieu["cap_nhat_du_lieu"] is False
+
+    lich_su = client.get("/api/tin-nhan").json()
+    assert len(lich_su) == 2
+    assert lich_su[0]["noi_dung"] == "Chào Vợ yêu nhé"
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_ai_function_calling_va_du_phong(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "khoa-gia-lap-test")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    luot_goi: list[tuple[str, int]] = []
+
+    class FakeModels:
+        def __init__(self) -> None:
+            self._buoc = 0
+
+        def generate_content(self, model: str, contents, config):
+            luot_goi.append((model, len(contents)))
+            # Giả lập model đầu lỗi tạm thời ở lượt 1 để kiểm tra fallback model dự phòng
+            if self._buoc == 0 and model == "gemini-3.5-flash-lite":
+                raise RuntimeError("503 tạm thời")
+
+            if self._buoc == 0:
+                self._buoc = 1
+                fc1 = SimpleNamespace(
+                    id="call_1",
+                    name="tao_nhac_nho",
+                    args={
+                        "cong_viec": "Ôn từ vựng tiếng Anh",
+                        "thoi_gian_nhac": "2026-12-18T20:00:00+07:00",
+                    },
+                )
+                fc2 = SimpleNamespace(
+                    id="call_2",
+                    name="ghi_nhan_thoi_quen",
+                    args={"ten_thoi_quen": "Tập thể dục", "da_hoan_thanh": True},
+                )
+                content = types.Content(role="model", parts=[types.Part.from_text(text="call")])
+                return SimpleNamespace(
+                    function_calls=[fc1, fc2],
+                    candidates=[SimpleNamespace(content=content)],
+                    text=None,
+                )
+
+            if self._buoc == 1:
+                self._buoc = 2
+                return SimpleNamespace(
+                    function_calls=[],
+                    candidates=[],
+                    text="Em đã đặt lịch ôn từ vựng lúc 20:00 và check-in tập thể dục cho anh rồi nhé!",
+                )
+
+            if self._buoc == 2:
+                self._buoc = 3
+                fc3 = SimpleNamespace(
+                    id="call_3",
+                    name="hoan_thanh_nhac_nho",
+                    args={"tu_khoa": "từ vựng"},
+                )
+                content = types.Content(role="model", parts=[types.Part.from_text(text="done")])
+                return SimpleNamespace(
+                    function_calls=[fc3],
+                    candidates=[SimpleNamespace(content=content)],
+                    text=None,
+                )
+
+            return SimpleNamespace(
+                function_calls=[],
+                candidates=[],
+                text="Tuyệt quá, em đã đánh dấu xong nhắc nhở ôn từ vựng rồi ạ!",
+            )
+
+    fake_client = SimpleNamespace(models=FakeModels())
+    monkeypatch.setattr(xu_ly_ai, "tao_client_gemini", lambda api_key: fake_client)
+
+    res1 = client.post(
+        "/api/tro-chuyen",
+        json={"noi_dung": "Tối nay 8h nhắc ôn từ vựng tiếng Anh, hôm nay anh tập thể dục xong rồi"},
+    )
+    assert res1.status_code == 200
+    body1 = res1.json()
+    assert body1["cap_nhat_du_lieu"] is True
+    assert "20:00" in body1["tin_nhan_tro_ly"]["noi_dung"]
+    assert luot_goi[0][0] == "gemini-3.5-flash-lite"
+    assert luot_goi[1][0] == "gemini-3.1-flash-lite"
+
+    ds_nhac = client.get("/api/nhac-nho?trang_thai=cho_nhac").json()
+    assert len(ds_nhac) == 1
+    assert ds_nhac[0]["cong_viec"] == "Ôn từ vựng tiếng Anh"
+
+    ds_tq = client.get("/api/thoi-quen").json()
+    assert len(ds_tq) == 1
+    assert ds_tq[0]["ten_thoi_quen"] == "Tập thể dục"
+    assert ds_tq[0]["chuoi_hien_tai"] == 1
+    assert ds_tq[0]["da_hoan_thanh_hom_nay"] is True
+
+    res2 = client.post("/api/tro-chuyen", json={"noi_dung": "Anh ôn từ vựng xong rồi"})
+    assert res2.status_code == 200
+    assert res2.json()["cap_nhat_du_lieu"] is True
+    assert client.get("/api/nhac-nho?trang_thai=da_xong").json()[0]["cong_viec"] == "Ôn từ vựng tiếng Anh"
+
+    # Trường hợp tất cả model đều lỗi -> trả về thông điệp dự phòng thân thiện, không sập 500
+    class BrokenModels:
+        def generate_content(self, **kwargs):
+            raise RuntimeError("Mất kết nối")
+
+    monkeypatch.setattr(
+        xu_ly_ai,
+        "tao_client_gemini",
+        lambda api_key: SimpleNamespace(models=BrokenModels()),
+    )
+    res_err = client.post("/api/tro-chuyen", json={"noi_dung": "Thử lúc mất mạng"})
+    assert res_err.status_code == 200
+    assert "gián đoạn" in res_err.json()["tin_nhan_tro_ly"]["noi_dung"]
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_crud_nhac_nho(client: TestClient):
+    moc_gio = datetime(2026, 12, 18, 20, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+    tao = client.post(
+        "/api/nhac-nho",
+        json={
+            "cong_viec": "Ôn từ vựng tiếng Anh",
+            "thoi_gian_nhac": moc_gio.isoformat(),
+            "quy_tac_lap": "hang_ngay",
+        },
+    )
+    assert tao.status_code == 201
+    nhac = tao.json()
+    ma = nhac["ma"]
+    assert nhac["trang_thai"] == "cho_nhac"
+
+    ds = client.get("/api/nhac-nho?trang_thai=cho_nhac").json()
+    assert len(ds) == 1
+
+    hoan = client.patch(
+        f"/api/nhac-nho/{ma}",
+        json={"hanh_dong": "hoan", "so_phut_hoan": 15},
+    )
+    assert hoan.status_code == 200
+    assert hoan.json()["trang_thai"] == "cho_nhac"
+    gio_sau = datetime.fromisoformat(hoan.json()["thoi_gian_nhac"])
+    assert gio_sau >= moc_gio + timedelta(minutes=15)
+
+    xong = client.patch(f"/api/nhac-nho/{ma}", json={"hanh_dong": "da_xong"})
+    assert xong.status_code == 200
+    assert xong.json()["trang_thai"] == "da_xong"
+
+    xoa = client.delete(f"/api/nhac-nho/{ma}")
+    assert xoa.status_code == 200
+    assert xoa.json()["da_xoa"] is True
+    assert client.patch(f"/api/nhac-nho/{ma}", json={"hanh_dong": "da_xong"}).status_code == 404
+
+
+def test_thoi_quen_va_check_in(client: TestClient):
+    tao = client.post(
+        "/api/thoi-quen",
+        json={"ten_thoi_quen": "Tập thể dục", "muc_tieu_ngay": 1},
+    )
+    assert tao.status_code == 201
+    ma = tao.json()["ma"]
+    assert tao.json()["da_hoan_thanh_hom_nay"] is False
+
+    check_in = client.post(f"/api/thoi-quen/{ma}/ghi-nhan", json={"da_hoan_thanh": True})
+    assert check_in.status_code == 200
+    assert check_in.json()["chuoi_hien_tai"] == 1
+    assert check_in.json()["chuoi_ky_luc"] == 1
+    assert check_in.json()["da_hoan_thanh_hom_nay"] is True
+
+    huy = client.post(f"/api/thoi-quen/{ma}/ghi-nhan", json={"da_hoan_thanh": False})
+    assert huy.status_code == 200
+    assert huy.json()["chuoi_hien_tai"] == 0
+    assert huy.json()["chuoi_ky_luc"] == 1
+    assert huy.json()["da_hoan_thanh_hom_nay"] is False
+
+    assert client.post("/api/thoi-quen/9999/ghi-nhan", json={"da_hoan_thanh": True}).status_code == 404
+
+
+def test_dang_ky_thiet_bi_va_xac_thuc_cron(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    dk = client.post(
+        "/api/thong-bao/dang-ky",
+        json={
+            "dia_chi_push": "https://fcm.googleapis.com/fcm/send/example-token-123",
+            "khoa_p256dh": "BExamplePublicKey1234567890",
+            "khoa_auth": "AuthSecret123",
+            "ten_thiet_bi": "iPhone của anh",
+        },
+    )
+    assert dk.status_code == 200
+    assert dk.json()["da_luu"] is True
+
+    # Chưa đặt CRON_SECRET -> 503
+    monkeypatch.setenv("CRON_SECRET", "")
+    cau_hinh.lay_cai_dat.cache_clear()
+    assert client.get("/api/lich-tu-dong/quet-nhac-nho").status_code == 503
+
+    # Đặt CRON_SECRET -> kiểm tra từ chối sai khóa & chấp nhận đúng khóa
+    monkeypatch.setenv("CRON_SECRET", "bi-mat-test-123")
+    cau_hinh.lay_cai_dat.cache_clear()
+    assert client.get("/api/lich-tu-dong/quet-nhac-nho?key=sai").status_code == 401
+    assert client.get("/api/lich-tu-dong/quet-nhac-nho?key=bi-mat-test-123").status_code == 200
+    assert (
+        client.get(
+            "/api/lich-tu-dong/tong-ket-ngay",
+            headers={"Authorization": "Bearer bi-mat-test-123"},
+        ).status_code
+        == 200
+    )
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_sinh_khoa_vapid_va_gui_push_xoa_410(kho_tam: KhoTamCucBo):
+    cap = gui_thong_bao.sinh_cap_khoa_vapid()
+    assert len(cap["public_key"]) == 87
+    assert len(cap["private_key"]) == 43
+
+    kho_tam.luu_thiet_bi_thong_bao(
+        dia_chi_push="https://push.example.com/hop-le",
+        khoa_p256dh="p256dh_1",
+        khoa_auth="auth_1",
+        ten_thiet_bi="Thiết bị sống",
+    )
+    kho_tam.luu_thiet_bi_thong_bao(
+        dia_chi_push="https://push.example.com/het-han",
+        khoa_p256dh="p256dh_2",
+        khoa_auth="auth_2",
+        ten_thiet_bi="Thiết bị cũ",
+    )
+
+    da_nhan: list[str] = []
+
+    def fake_webpush(subscription_info, data, **kwargs):
+        endpoint = subscription_info["endpoint"]
+        if endpoint.endswith("/het-han"):
+            resp_410 = SimpleNamespace(status_code=410, reason="Gone", text="Gone")
+            raise WebPushException("Gone", response=resp_410)
+        da_nhan.append(endpoint)
+
+    kq = gui_thong_bao.gui_web_push_hang_loat(
+        kho=kho_tam,
+        tieu_de="Thử nghiệm",
+        noi_dung="Xin chào",
+        public_key=cap["public_key"],
+        private_key=cap["private_key"],
+        email="ban@example.com",
+        webpush_fn=fake_webpush,
+    )
+    assert kq["da_gui"] == 1
+    assert kq["da_xoa_het_han"] == 1
+    assert da_nhan == ["https://push.example.com/hop-le"]
+    assert len(kho_tam.lay_thiet_bi_thong_bao()) == 1
+
+
+def test_quet_nhac_nho_lap_va_tong_ket_ngay(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    cap = gui_thong_bao.sinh_cap_khoa_vapid()
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", cap["public_key"])
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", cap["private_key"])
+    monkeypatch.setenv("VAPID_EMAIL", "mailto:test@example.com")
+    monkeypatch.setenv("CRON_SECRET", "cron-secret-test")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    # Kiểm tra tính lịch lặp hàng tháng ngày 31 -> 28/02/2027 (năm không nhuận)
+    cuoi_thang_1 = datetime(2027, 1, 31, 9, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+    ke_tiep = lap_lich.tinh_thoi_gian_lap_ke_tiep(
+        thoi_gian_goc=cuoi_thang_1,
+        quy_tac_lap="hang_thang",
+        moc_hien_tai=cuoi_thang_1,
+    )
+    assert ke_tiep == datetime(2027, 2, 28, 9, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+
+    # Tạo 1 thiết bị + 1 nhắc nhở đã đến hạn có quy tắc lặp hằng ngày
+    kho_tam.luu_thiet_bi_thong_bao(
+        dia_chi_push="https://push.example.com/pc",
+        khoa_p256dh="p256dh_pc",
+        khoa_auth="auth_pc",
+        ten_thiet_bi="PC",
+    )
+    qua_han = cau_hinh.gio_hien_tai_vn() - timedelta(minutes=5)
+    nn = kho_tam.tao_nhac_nho("Uống vitamin", qua_han, "hang_ngay")
+
+    da_day: list[str] = []
+    monkeypatch.setattr(
+        gui_thong_bao,
+        "webpush",
+        lambda subscription_info, data, **kwargs: da_day.append(data),
+    )
+
+    res_quet = client.get("/api/lich-tu-dong/quet-nhac-nho?key=cron-secret-test")
+    assert res_quet.status_code == 200
+    body_quet = res_quet.json()
+    assert body_quet["so_nhac_nho_den_han"] == 1
+    assert body_quet["so_lich_lap_tao_moi"] == 1
+    assert body_quet["tong_push_da_gui"] == 1
+    assert len(da_day) == 1
+
+    # Nhắc nhở cũ đổi thành da_gui, nhắc nhở lặp mới đang cho_nhac
+    assert kho_tam.lay_nhac_nho_theo_ma(nn["ma"])["trang_thai"] == "da_gui"
+    assert len(kho_tam.lay_nhac_nho(trang_thai="cho_nhac")) == 1
+
+    # Endpoint quét cục bộ phải bị chặn 403 khi VERCEL=1
+    monkeypatch.setenv("VERCEL", "1")
+    cau_hinh.lay_cai_dat.cache_clear()
+    assert client.post("/api/thong-bao/quet-cuc-bo").status_code == 403
+
+    # Kiểm tra tổng kết ngày lưu vào tin_nhan và đẩy push
+    monkeypatch.setenv("VERCEL", "0")
+    cau_hinh.lay_cai_dat.cache_clear()
+    tq = kho_tam.tao_thoi_quen("Uống đủ nước", 1)
+    kho_tam.ghi_nhan_thoi_quen(tq["ma"], cau_hinh.ngay_hom_nay_vn(), True)
+
+    res_tk = client.get("/api/lich-tu-dong/tong-ket-ngay?key=cron-secret-test")
+    assert res_tk.status_code == 200
+    assert res_tk.json()["ket_qua_push"]["da_gui"] == 1
+    assert len(kho_tam.lay_tin_nhan()) == 1
+    assert kho_tam.lay_tin_nhan()[0]["vai_tro"] == "tro_ly"
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_bao_mat_ma_pin_ca_nhan(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("MA_PIN_CA_NHAN", "686868")
+    monkeypatch.setenv("CRON_SECRET", "cron-secret-pin")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    # Chưa đăng nhập -> trang-thai báo yeu_cau_pin=True, da_dang_nhap=False; API nghiệp vụ trả 401
+    tt = client.get("/api/xac-thuc/trang-thai")
+    assert tt.status_code == 200
+    assert tt.json() == {"yeu_cau_pin": True, "da_dang_nhap": False}
+    assert client.get("/api/tin-nhan").status_code == 401
+    assert client.get("/api/nhac-nho").status_code == 401
+
+    # Sai PIN -> 401
+    sai = client.post("/api/xac-thuc/dang-nhap", json={"ma_pin": "000000"})
+    assert sai.status_code == 401
+
+    # Đúng PIN -> nhận cookie và gọi được API nghiệp vụ + PATCH nhắc nhở
+    dung = client.post("/api/xac-thuc/dang-nhap", json={"ma_pin": "686868"})
+    assert dung.status_code == 200
+    assert dung.json()["da_dang_nhap"] is True
+
+    assert client.get("/api/tin-nhan").status_code == 200
+    tao = client.post(
+        "/api/nhac-nho",
+        json={
+            "cong_viec": "Kiểm tra cookie SW",
+            "thoi_gian_nhac": cau_hinh.gio_hien_tai_vn().isoformat(),
+            "quy_tac_lap": "khong",
+        },
+    )
+    assert tao.status_code == 201
+    ma = tao.json()["ma"]
+    assert client.patch(f"/api/nhac-nho/{ma}", json={"hanh_dong": "da_xong"}).status_code == 200
+
+    # Đăng xuất -> cookie bị xóa -> quay lại 401
+    client.post("/api/xac-thuc/dang-xuat")
+    assert client.get("/api/tin-nhan").status_code == 401
+    cau_hinh.lay_cai_dat.cache_clear()

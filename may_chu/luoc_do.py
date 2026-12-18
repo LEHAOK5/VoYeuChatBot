@@ -1,0 +1,81 @@
+"""Lược đồ Pydantic cho dữ liệu vào/ra của các API Vợ yêu."""
+
+from datetime import date, datetime
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+VaiTroTinNhan = Literal["nguoi_dung", "tro_ly"]
+QuyTacLap = Literal["khong", "hang_ngay", "hang_tuan", "hang_thang"]
+TrangThaiNhacNho = Literal["cho_nhac", "da_gui", "da_xong", "hoan"]
+HanhDongNhacNho = Literal["da_xong", "hoan", "cho_nhac"]
+
+
+class TinNhanTao(BaseModel):
+    noi_dung: str = Field(..., min_length=1, max_length=4000)
+
+
+class TinNhanPhanHoi(BaseModel):
+    ma: int
+    vai_tro: VaiTroTinNhan
+    noi_dung: str
+    thoi_gian_tao: datetime
+
+
+class TroChuyenPhanHoi(BaseModel):
+    tin_nhan_nguoi_dung: TinNhanPhanHoi
+    tin_nhan_tro_ly: TinNhanPhanHoi
+    cap_nhat_du_lieu: bool = False
+
+
+class NhacNhoTao(BaseModel):
+    cong_viec: str = Field(..., min_length=1, max_length=500)
+    thoi_gian_nhac: datetime
+    quy_tac_lap: QuyTacLap = "khong"
+
+
+class NhacNhoCapNhat(BaseModel):
+    hanh_dong: HanhDongNhacNho
+    so_phut_hoan: int = Field(default=15, ge=1, le=1440)
+
+
+class NhacNhoPhanHoi(BaseModel):
+    ma: int
+    cong_viec: str
+    thoi_gian_nhac: datetime
+    quy_tac_lap: QuyTacLap
+    trang_thai: TrangThaiNhacNho
+    thoi_gian_tao: datetime
+
+
+class ThoiQuenTao(BaseModel):
+    ten_thoi_quen: str = Field(..., min_length=1, max_length=250)
+    muc_tieu_ngay: int = Field(default=1, ge=1, le=100)
+
+
+class ThoiQuenGhiNhan(BaseModel):
+    da_hoan_thanh: bool = True
+    ngay_ghi_nhan: Optional[date] = None
+    ghi_chu: Optional[str] = Field(default=None, max_length=500)
+
+
+class ThoiQuenPhanHoi(BaseModel):
+    ma: int
+    ten_thoi_quen: str
+    muc_tieu_ngay: int
+    chuoi_hien_tai: int
+    chuoi_ky_luc: int
+    dang_hoat_dong: bool
+    thoi_gian_tao: datetime
+    da_hoan_thanh_hom_nay: bool = False
+
+
+class DangKyThietBiThongBao(BaseModel):
+    dia_chi_push: str = Field(..., min_length=10, max_length=2000)
+    khoa_p256dh: str = Field(..., min_length=10, max_length=500)
+    khoa_auth: str = Field(..., min_length=5, max_length=500)
+    ten_thiet_bi: Optional[str] = Field(default=None, max_length=120)
+
+
+class DangNhapPin(BaseModel):
+    ma_pin: str = Field(..., min_length=1, max_length=128)

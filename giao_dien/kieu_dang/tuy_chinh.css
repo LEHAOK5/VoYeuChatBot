@@ -1,0 +1,52 @@
+/* CSS bổ sung cho PWA Vợ yêu đi kèm Tailwind CSS */
+
+:root {
+  color-scheme: light;
+  --mau-chu-dao: #1A1AFF;
+}
+
+body {
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cuon-muot {
+  scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(26, 26, 255, 0.25) transparent;
+}
+
+@media (max-width: 1023px) {
+  .tab-an-mobile {
+    display: none !important;
+  }
+}
+
+.cuon-muot::-webkit-scrollbar {
+  width: 6px;
+}
+
+.cuon-muot::-webkit-scrollbar-thumb {
+  background-color: rgba(26, 26, 255, 0.25);
+  border-radius: 9999px;
+}
+
+@keyframes hien-len {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hieu-ung-tin-nhan {
+  animation: hien-len 0.18s ease-out both;
+}
+
+.vung-an-toan-day {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}

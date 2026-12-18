@@ -1,0 +1,131 @@
+/* Các hàm gọi REST API Backend Python bằng đường dẫn tương đối (/api/...) */
+
+async function goiApi(duongDan, tuyChon = {}) {
+  const phanHoi = await fetch(duongDan, {
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(tuyChon.headers || {}),
+    },
+    ...tuyChon,
+  });
+
+  if (!phanHoi.ok) {
+    if (phanHoi.status === 401 && !duongDan.startsWith("/api/xac-thuc/")) {
+      window.dispatchEvent(new CustomEvent("vo-yeu-yeu-cau-dang-nhap"));
+    }
+
+    let chiTiet = `Lỗi máy chủ (${phanHoi.status})`;
+    try {
+      const duLieuLoi = await phanHoi.json();
+      if (duLieuLoi && duLieuLoi.detail) {
+        chiTiet = typeof duLieuLoi.detail === "string"
+          ? duLieuLoi.detail
+          : JSON.stringify(duLieuLoi.detail);
+      }
+    } catch (_) {
+      // Giữ nguyên thông báo lỗi mặc định
+    }
+    throw new Error(chiTiet);
+  }
+
+  return phanHoi.json();
+}
+
+export function kiemTraSucKhoe() {
+  return goiApi("/api/suc-khoe");
+}
+
+export function layTrangThaiXacThuc() {
+  return goiApi("/api/xac-thuc/trang-thai");
+}
+
+export function dangNhapPin(maPin) {
+  return goiApi("/api/xac-thuc/dang-nhap", {
+    method: "POST",
+    body: JSON.stringify({ ma_pin: maPin }),
+  });
+}
+
+export function dangXuatPin() {
+  return goiApi("/api/xac-thuc/dang-xuat", {
+    method: "POST",
+  });
+}
+
+export function layLichSuTinNhan(gioiHan = 100) {
+  return goiApi(`/api/tin-nhan?gioi_han=${encodeURIComponent(gioiHan)}`);
+}
+
+export function guiTinNhanTroChuyen(noiDung) {
+  return goiApi("/api/tro-chuyen", {
+    method: "POST",
+    body: JSON.stringify({ noi_dung: noiDung }),
+  });
+}
+
+export function layDanhSachNhacNho(trangThai = "") {
+  const thamSo = trangThai ? `?trang_thai=${encodeURIComponent(trangThai)}` : "";
+  return goiApi(`/api/nhac-nho${thamSo}`);
+}
+
+export function taoNhacNho(duLieu) {
+  return goiApi("/api/nhac-nho", {
+    method: "POST",
+    body: JSON.stringify(duLieu),
+  });
+}
+
+export function capNhatNhacNho(ma, hanhDong, soPhutHoan = 15) {
+  return goiApi(`/api/nhac-nho/${ma}`, {
+    method: "PATCH",
+    body: JSON.stringify({ hanh_dong: hanhDong, so_phut_hoan: soPhutHoan }),
+  });
+}
+
+export function xoaNhacNho(ma) {
+  return goiApi(`/api/nhac-nho/${ma}`, {
+    method: "DELETE",
+  });
+}
+
+export function layDanhSachThoiQuen() {
+  return goiApi("/api/thoi-quen");
+}
+
+export function taoThoiQuen(tenThoiQuen, mucTieuNgay = 1) {
+  return goiApi("/api/thoi-quen", {
+    method: "POST",
+    body: JSON.stringify({ ten_thoi_quen: tenThoiQuen, muc_tieu_ngay: mucTieuNgay }),
+  });
+}
+
+export function ghiNhanThoiQuen(ma, daHoanThanh = true) {
+  return goiApi(`/api/thoi-quen/${ma}/ghi-nhan`, {
+    method: "POST",
+    body: JSON.stringify({ da_hoan_thanh: daHoanThanh }),
+  });
+}
+
+export function layKhoaCongKhaiThongBao() {
+  return goiApi("/api/thong-bao/khoa-cong-khai");
+}
+
+export function dangKyThietBiThongBao(duLieu) {
+  return goiApi("/api/thong-bao/dang-ky", {
+    method: "POST",
+    body: JSON.stringify(duLieu),
+  });
+}
+
+export function guiThongBaoThuNghiem() {
+  return goiApi("/api/thong-bao/thu-nghiem", {
+    method: "POST",
+  });
+}
+
+export function quetNhacNhoCucBo() {
+  return goiApi("/api/thong-bao/quet-cuc-bo", {
+    method: "POST",
+  });
+}
