@@ -2,7 +2,8 @@
 
 from abc import ABC, abstractmethod
 from datetime import date, datetime
-from typing import Any, Optional
+from queue import Empty, Full, LifoQueue
+from typing import Any, Callable, Optional
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -188,6 +189,15 @@ class KhoDuLieu(ABC):
         self, tu_ngay: date, den_ngay: date
     ) -> list[dict[str, Any]]: ...
 
+    def lay_du_lieu_thong_ke_thoi_quen(
+        self, ngay_kiem_tra: date, tu_ngay: date, den_ngay: date
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Lấy đồng thời thói quen đang theo dõi và nhật ký trong khoảng ngày."""
+        return (
+            self.lay_thoi_quen(ngay_kiem_tra=ngay_kiem_tra, chi_dang_hoat_dong=True),
+            self.lay_nhat_ky_thoi_quen(tu_ngay=tu_ngay, den_ngay=den_ngay),
+        )
+
     def tim_thoi_quen_theo_ten(self, ten_thoi_quen: str) -> Optional[dict[str, Any]]:
         """Tìm thói quen đang hoạt động khớp theo tên (ưu tiên khớp chính xác, rồi chứa từ khóa)."""
         danh_sach = self.lay_thoi_quen(ngay_kiem_tra=ngay_hom_nay_vn(), chi_dang_hoat_dong=True)
@@ -230,6 +240,7 @@ class KhoPostgres(KhoDuLieu):
 
     def __init__(self, database_url: str) -> None:
         self._database_url = database_url
+        self._pool: LifoQueue[Any] = LifoQueue(maxsize=3)
 
     def _ket_noi(self):
         tham_so: dict[str, Any] = {"connect_timeout": 10}
@@ -238,20 +249,71 @@ class KhoPostgres(KhoDuLieu):
             tham_so["sslmode"] = "require"
         return psycopg2.connect(self._database_url, **tham_so)
 
-    def _thuc_thi(self, sql: str, params: tuple[Any, ...] = (), lay_mot: bool = False):
-        conn = self._ket_noi()
+    @staticmethod
+    def _dong_an_toan(conn: Any) -> None:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _lay_ket_noi_tu_pool(self) -> tuple[Any, bool]:
+        while True:
+            try:
+                conn = self._pool.get_nowait()
+            except Empty:
+                return self._ket_noi(), False
+            if getattr(conn, "closed", 1) == 0:
+                return conn, True
+            self._dong_an_toan(conn)
+
+    def _tra_ket_noi(self, conn: Any) -> None:
+        if getattr(conn, "closed", 1) != 0:
+            self._dong_an_toan(conn)
+            return
+        try:
+            self._pool.put_nowait(conn)
+        except Full:
+            self._dong_an_toan(conn)
+
+    def _chay_giao_dich(self, ham_xu_ly: Callable[[Any], Any]) -> Any:
+        """Chạy hàm trên kết nối PostgreSQL từ pool; tự kết nối lại 1 lần nếu socket idle bị đóng."""
+        conn, tu_pool = self._lay_ket_noi_tu_pool()
+        da_commit = False
         try:
             with conn:
-                with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                    cur.execute(sql, params)
-                    if cur.description is None:
-                        return None
-                    if lay_mot:
-                        row = cur.fetchone()
-                        return dict(row) if row is not None else None
-                    return [dict(r) for r in cur.fetchall()]
-        finally:
-            conn.close()
+                ket_qua = ham_xu_ly(conn)
+            da_commit = True
+            self._tra_ket_noi(conn)
+            return ket_qua
+        except (psycopg2.OperationalError, psycopg2.InterfaceError):
+            self._dong_an_toan(conn)
+            if not tu_pool or da_commit:
+                raise
+            conn_moi = self._ket_noi()
+            try:
+                with conn_moi:
+                    ket_qua = ham_xu_ly(conn_moi)
+                self._tra_ket_noi(conn_moi)
+                return ket_qua
+            except Exception:
+                self._dong_an_toan(conn_moi)
+                raise
+        except Exception:
+            self._tra_ket_noi(conn)
+            raise
+
+    def _thuc_thi(self, sql: str, params: tuple[Any, ...] = (), lay_mot: bool = False):
+        def _chay(conn: Any):
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(sql, params)
+                if cur.description is None:
+                    return None
+                if lay_mot:
+                    row = cur.fetchone()
+                    return dict(row) if row is not None else None
+                return [dict(r) for r in cur.fetchall()]
+
+        return self._chay_giao_dich(_chay)
 
     def lay_tin_nhan(self, gioi_han: int = 100) -> list[dict[str, Any]]:
         rows = self._thuc_thi(
@@ -415,60 +477,106 @@ class KhoPostgres(KhoDuLieu):
         da_hoan_thanh: bool,
         ghi_chu: Optional[str] = None,
     ) -> Optional[dict[str, Any]]:
-        conn = self._ket_noi()
-        try:
-            with conn:
-                with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                    cur.execute(
-                        "SELECT ma, chuoi_ky_luc FROM public.thoi_quen WHERE ma = %s",
-                        (ma_thoi_quen,),
-                    )
-                    thoi_quen = cur.fetchone()
-                    if thoi_quen is None:
-                        return None
+        def _chay(conn: Any):
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(
+                    "SELECT ma, chuoi_ky_luc FROM public.thoi_quen WHERE ma = %s",
+                    (ma_thoi_quen,),
+                )
+                thoi_quen = cur.fetchone()
+                if thoi_quen is None:
+                    return None
 
-                    cur.execute(
-                        """
-                        INSERT INTO public.nhat_ky_thoi_quen
-                            (ma_thoi_quen, ngay_ghi_nhan, da_hoan_thanh, ghi_chu)
-                        VALUES (%s, %s, %s, %s)
-                        ON CONFLICT (ma_thoi_quen, ngay_ghi_nhan)
-                        DO UPDATE SET
-                            da_hoan_thanh = EXCLUDED.da_hoan_thanh,
-                            ghi_chu = COALESCE(EXCLUDED.ghi_chu, public.nhat_ky_thoi_quen.ghi_chu)
-                        """,
-                        (ma_thoi_quen, ngay_ghi_nhan, da_hoan_thanh, ghi_chu),
-                    )
+                cur.execute(
+                    """
+                    INSERT INTO public.nhat_ky_thoi_quen
+                        (ma_thoi_quen, ngay_ghi_nhan, da_hoan_thanh, ghi_chu)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (ma_thoi_quen, ngay_ghi_nhan)
+                    DO UPDATE SET
+                        da_hoan_thanh = EXCLUDED.da_hoan_thanh,
+                        ghi_chu = COALESCE(EXCLUDED.ghi_chu, public.nhat_ky_thoi_quen.ghi_chu)
+                    """,
+                    (ma_thoi_quen, ngay_ghi_nhan, da_hoan_thanh, ghi_chu),
+                )
 
-                    cur.execute(
-                        """
-                        SELECT ngay_ghi_nhan
-                        FROM public.nhat_ky_thoi_quen
-                        WHERE ma_thoi_quen = %s AND da_hoan_thanh = TRUE
-                        """,
-                        (ma_thoi_quen,),
-                    )
-                    cac_ngay = [_chuyen_ngay(r["ngay_ghi_nhan"]) for r in cur.fetchall()]
-                    chuoi_hien_tai, ky_luc_tinh = tinh_chuoi_tu_ngay(
-                        cac_ngay, ngay_moc=ngay_hom_nay_vn()
-                    )
-                    ky_luc_moi = max(int(thoi_quen["chuoi_ky_luc"]), ky_luc_tinh)
+                cur.execute(
+                    """
+                    SELECT ngay_ghi_nhan
+                    FROM public.nhat_ky_thoi_quen
+                    WHERE ma_thoi_quen = %s AND da_hoan_thanh = TRUE
+                    """,
+                    (ma_thoi_quen,),
+                )
+                cac_ngay = [_chuyen_ngay(r["ngay_ghi_nhan"]) for r in cur.fetchall()]
+                chuoi_hien_tai, ky_luc_tinh = tinh_chuoi_tu_ngay(
+                    cac_ngay, ngay_moc=ngay_hom_nay_vn()
+                )
+                ky_luc_moi = max(int(thoi_quen["chuoi_ky_luc"]), ky_luc_tinh)
 
-                    cur.execute(
-                        """
-                        UPDATE public.thoi_quen
-                        SET chuoi_hien_tai = %s, chuoi_ky_luc = %s
-                        WHERE ma = %s
-                        RETURNING ma, ten_thoi_quen, muc_tieu_ngay, chuoi_hien_tai,
-                                  chuoi_ky_luc, dang_hoat_dong, thoi_gian_tao
-                        """,
-                        (chuoi_hien_tai, ky_luc_moi, ma_thoi_quen),
-                    )
-                    cap_nhat = dict(cur.fetchone())
-                    cap_nhat["da_hoan_thanh_hom_nay"] = da_hoan_thanh
-                    return cap_nhat
-        finally:
-            conn.close()
+                cur.execute(
+                    """
+                    UPDATE public.thoi_quen
+                    SET chuoi_hien_tai = %s, chuoi_ky_luc = %s
+                    WHERE ma = %s
+                    RETURNING ma, ten_thoi_quen, muc_tieu_ngay, chuoi_hien_tai,
+                              chuoi_ky_luc, dang_hoat_dong, thoi_gian_tao
+                    """,
+                    (chuoi_hien_tai, ky_luc_moi, ma_thoi_quen),
+                )
+                cap_nhat = dict(cur.fetchone())
+                cap_nhat["da_hoan_thanh_hom_nay"] = da_hoan_thanh
+                return cap_nhat
+
+        return self._chay_giao_dich(_chay)
+
+    def lay_du_lieu_thong_ke_thoi_quen(
+        self, ngay_kiem_tra: date, tu_ngay: date, den_ngay: date
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Gộp truy vấn thói quen và nhật ký thống kê trên đúng 1 kết nối PostgreSQL."""
+        def _chay(conn: Any):
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(
+                    """
+                    SELECT
+                        tq.ma,
+                        tq.ten_thoi_quen,
+                        tq.muc_tieu_ngay,
+                        tq.chuoi_hien_tai,
+                        tq.chuoi_ky_luc,
+                        tq.dang_hoat_dong,
+                        tq.thoi_gian_tao,
+                        COALESCE(nk.da_hoan_thanh, FALSE) AS da_hoan_thanh_hom_nay
+                    FROM public.thoi_quen tq
+                    LEFT JOIN public.nhat_ky_thoi_quen nk
+                        ON nk.ma_thoi_quen = tq.ma AND nk.ngay_ghi_nhan = %s
+                    WHERE tq.dang_hoat_dong = TRUE
+                    ORDER BY tq.ma ASC
+                    """,
+                    (ngay_kiem_tra,),
+                )
+                ds_tq = [dict(r) for r in cur.fetchall()]
+
+                cur.execute(
+                    """
+                    SELECT ma_thoi_quen, ngay_ghi_nhan, da_hoan_thanh
+                    FROM public.nhat_ky_thoi_quen
+                    WHERE ngay_ghi_nhan BETWEEN %s AND %s AND da_hoan_thanh = TRUE
+                    ORDER BY ngay_ghi_nhan ASC, ma_thoi_quen ASC
+                    """,
+                    (tu_ngay, den_ngay),
+                )
+                ds_nk = [
+                    {
+                        "ma_thoi_quen": int(r["ma_thoi_quen"]),
+                        "ngay_ghi_nhan": _chuyen_ngay(r["ngay_ghi_nhan"]),
+                        "da_hoan_thanh": bool(r["da_hoan_thanh"]),
+                    }
+                    for r in cur.fetchall()
+                ]
+                return ds_tq, ds_nk
+
+        return self._chay_giao_dich(_chay)
 
     def xoa_thoi_quen(self, ma: int) -> bool:
         row = self._thuc_thi(
@@ -537,20 +645,49 @@ class KhoPostgres(KhoDuLieu):
     def cap_nhat_ke_hoach(
         self, ma: int, du_lieu: dict[str, Any]
     ) -> Optional[dict[str, Any]]:
-        hien_co = self.lay_ke_hoach_theo_ma(ma)
-        if hien_co is None:
-            return None
-        truong_moi = _tinh_truong_cap_nhat_ke_hoach(hien_co, du_lieu)
-        if not truong_moi:
-            return hien_co
-        cot_set = ", ".join(f"{cot} = %s" for cot in truong_moi)
-        tham_so = (*truong_moi.values(), ma)
-        row = self._thuc_thi(
-            f"UPDATE public.ke_hoach SET {cot_set} WHERE ma = %s RETURNING {_COT_KE_HOACH}",
-            tham_so,
-            lay_mot=True,
+        if not du_lieu:
+            return self.lay_ke_hoach_theo_ma(ma)
+
+        can_doc_hien_co = (
+            "loai_ke_hoach" in du_lieu and "ngay_muc_tieu" not in du_lieu
+        ) or (
+            "ngay_muc_tieu" in du_lieu and "loai_ke_hoach" not in du_lieu
         )
-        return _chuan_hoa_ke_hoach(row) if row else None
+        if not can_doc_hien_co:
+            truong_moi = _tinh_truong_cap_nhat_ke_hoach({}, du_lieu)
+            if not truong_moi:
+                return self.lay_ke_hoach_theo_ma(ma)
+            cot_set = ", ".join(f"{cot} = %s" for cot in truong_moi)
+            tham_so = (*truong_moi.values(), ma)
+            row = self._thuc_thi(
+                f"UPDATE public.ke_hoach SET {cot_set} WHERE ma = %s RETURNING {_COT_KE_HOACH}",
+                tham_so,
+                lay_mot=True,
+            )
+            return _chuan_hoa_ke_hoach(row) if row else None
+
+        def _chay(conn: Any):
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(
+                    f"SELECT {_COT_KE_HOACH} FROM public.ke_hoach WHERE ma = %s",
+                    (ma,),
+                )
+                hien_co_row = cur.fetchone()
+                if hien_co_row is None:
+                    return None
+                hien_co = _chuan_hoa_ke_hoach(dict(hien_co_row))
+                truong_moi = _tinh_truong_cap_nhat_ke_hoach(hien_co, du_lieu)
+                if not truong_moi:
+                    return hien_co
+                cot_set = ", ".join(f"{cot} = %s" for cot in truong_moi)
+                cur.execute(
+                    f"UPDATE public.ke_hoach SET {cot_set} WHERE ma = %s RETURNING {_COT_KE_HOACH}",
+                    (*truong_moi.values(), ma),
+                )
+                row = cur.fetchone()
+                return _chuan_hoa_ke_hoach(dict(row)) if row else None
+
+        return self._chay_giao_dich(_chay)
 
     def xoa_ke_hoach(self, ma: int) -> bool:
         row = self._thuc_thi(

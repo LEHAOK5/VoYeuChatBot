@@ -1,4 +1,4 @@
-/* Giao diện quản lý kế hoạch cá nhân theo ngày, tuần và tháng */
+/* Giao diện quản lý kế hoạch cá nhân theo ngày, tuần và tháng (Optimistic UI) */
 
 import {
   capNhatKeHoach,
@@ -25,6 +25,8 @@ const NHAN_UU_TIEN = {
   thap: { chu: "Thấp", lop: "bg-slate-100 text-slate-600 border-slate-200" },
 };
 
+const THU_TU_UU_TIEN = { cao: 0, trung_binh: 1, thap: 2 };
+
 function layNgayVNLech(soNgayLech = 0) {
   return new Date(Date.now() + (7 + soNgayLech * 24) * 3600 * 1000)
     .toISOString()
@@ -45,6 +47,34 @@ function dinhDangNhanKy(loai, ngayMucTieuIso) {
   return `Hôm nay • ${ngay}/${thang}/${nam}`;
 }
 
+function sapXepVaTinhTienDo(danhSach) {
+  danhSach.sort((a, b) => {
+    if (Boolean(a.da_hoan_thanh) !== Boolean(b.da_hoan_thanh)) {
+      return a.da_hoan_thanh ? 1 : -1;
+    }
+    const cmpNgay = String(a.ngay_muc_tieu || "").localeCompare(String(b.ngay_muc_tieu || ""));
+    if (cmpNgay !== 0) return cmpNgay;
+    const rankA = THU_TU_UU_TIEN[a.muc_do_uu_tien] ?? 1;
+    const rankB = THU_TU_UU_TIEN[b.muc_do_uu_tien] ?? 1;
+    if (rankA !== rankB) return rankA - rankB;
+    return Number(a.ma || 0) - Number(b.ma || 0);
+  });
+
+  const tongSo = danhSach.length;
+  const daXong = danhSach.filter((item) => item.da_hoan_thanh).length;
+  const tyLe = tongSo > 0 ? Math.round((daXong / tongSo) * 1000) / 10 : 0;
+  return { tong_so: tongSo, da_hoan_thanh: daXong, ty_le_phan_tram: tyLe };
+}
+
+function saoChepDuLieu(duLieu) {
+  return {
+    loai_ke_hoach: duLieu.loai_ke_hoach,
+    ngay_muc_tieu: duLieu.ngay_muc_tieu,
+    tien_do: { ...duLieu.tien_do },
+    danh_sach: (duLieu.danh_sach || []).map((x) => ({ ...x })),
+  };
+}
+
 export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
   const cacNutLoai = document.querySelectorAll(".nut-loai-kh");
   const cacNutLoc = document.querySelectorAll(".nut-loc-kh");
@@ -59,12 +89,22 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
   const dsKeHoachEl = document.getElementById("danh-sach-ke-hoach");
 
   if (!bieuMauEl || !dsKeHoachEl) {
-    return { taiKeHoach: async () => {} };
+    return {
+      taiKeHoach: async () => {},
+      coThaoTacDangChay: () => false,
+    };
   }
 
   let loaiHienTai = "ngay";
   let boLocHienTai = "tat_ca";
   let dangLuu = false;
+  let soThaoTacDangChay = 0;
+  let duLieuHienTai = {
+    loai_ke_hoach: "ngay",
+    ngay_muc_tieu: layNgayVNLech(0),
+    tien_do: { tong_so: 0, da_hoan_thanh: 0, ty_le_phan_tram: 0 },
+    danh_sach: [],
+  };
 
   function capNhatNutDieuKhien() {
     cacNutLoai.forEach((nut) => {
@@ -84,31 +124,8 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
     }
   }
 
-  function taoNutHanhDongNho(nhan, lopCss, xuLyClick, thongBaoXacNhan = null) {
-    const nut = document.createElement("button");
-    nut.type = "button";
-    nut.className = lopCss;
-    nut.textContent = nhan;
-    nut.addEventListener("click", async () => {
-      if (thongBaoXacNhan && !window.confirm(thongBaoXacNhan)) {
-        return;
-      }
-      nut.disabled = true;
-      try {
-        await xuLyClick();
-      } catch (loi) {
-        if (khiCoLoi) khiCoLoi(loi.message);
-        nut.disabled = false;
-      }
-    });
-    return nut;
-  }
-
-  function veDanhSach(duLieu) {
-    const homNayIso = layNgayVNLech(0);
-    const ngayMaiIso = layNgayVNLech(1);
+  function veTienDo(duLieu) {
     const tienDo = duLieu?.tien_do || { tong_so: 0, da_hoan_thanh: 0, ty_le_phan_tram: 0 };
-
     if (nhanKyEl) {
       nhanKyEl.textContent = dinhDangNhanKy(loaiHienTai, duLieu?.ngay_muc_tieu);
     }
@@ -123,6 +140,64 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
           ? "h-full rounded-full bg-emerald-500 transition-all duration-300"
           : "h-full rounded-full bg-chu_dao-600 transition-all duration-300";
     }
+  }
+
+  function taoNutHanhDongNho(nhan, lopCss, xuLyClick, thongBaoXacNhan = null) {
+    const nut = document.createElement("button");
+    nut.type = "button";
+    nut.className = lopCss;
+    nut.textContent = nhan;
+    nut.addEventListener("click", async () => {
+      if (thongBaoXacNhan && !window.confirm(thongBaoXacNhan)) {
+        return;
+      }
+      await xuLyClick();
+    });
+    return nut;
+  }
+
+  async function chayThaoTacLacQuan(capNhatCucBo, goiMayChu, thongBaoThanhCong = null) {
+    const banLuu = saoChepDuLieu(duLieuHienTai);
+    capNhatCucBo(duLieuHienTai);
+    duLieuHienTai.tien_do = sapXepVaTinhTienDo(duLieuHienTai.danh_sach);
+    veDanhSach(duLieuHienTai);
+
+    if (thongBaoThanhCong && khiCanThongBao) {
+      khiCanThongBao(thongBaoThanhCong);
+    }
+
+    soThaoTacDangChay += 1;
+    try {
+      const ketQua = await goiMayChu();
+      if (ketQua && typeof ketQua === "object" && "ma" in ketQua) {
+        const idx = duLieuHienTai.danh_sach.findIndex((item) => item.ma === ketQua.ma);
+        if (idx !== -1) {
+          const hopBoLoc =
+            boLocHienTai === "tat_ca" ||
+            (boLocHienTai === "chua_xong" && !ketQua.da_hoan_thanh) ||
+            (boLocHienTai === "da_xong" && ketQua.da_hoan_thanh);
+          if (hopBoLoc && ketQua.loai_ke_hoach === loaiHienTai) {
+            duLieuHienTai.danh_sach[idx] = ketQua;
+          } else {
+            duLieuHienTai.danh_sach.splice(idx, 1);
+          }
+          duLieuHienTai.tien_do = sapXepVaTinhTienDo(duLieuHienTai.danh_sach);
+          veDanhSach(duLieuHienTai);
+        }
+      }
+    } catch (loi) {
+      duLieuHienTai = banLuu;
+      veDanhSach(duLieuHienTai);
+      if (khiCoLoi) khiCoLoi(loi.message);
+    } finally {
+      soThaoTacDangChay = Math.max(0, soThaoTacDangChay - 1);
+    }
+  }
+
+  function veDanhSach(duLieu) {
+    const homNayIso = layNgayVNLech(0);
+    const ngayMaiIso = layNgayVNLech(1);
+    veTienDo(duLieu);
 
     dsKeHoachEl.innerHTML = "";
     const danhSach = duLieu?.danh_sach || [];
@@ -157,15 +232,23 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
         ? "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-600 text-xs font-bold text-white transition hover:bg-emerald-700"
         : "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 border-chu_dao-300 bg-white text-xs font-bold text-transparent transition hover:border-chu_dao-600";
       nutTick.textContent = "✓";
-      nutTick.addEventListener("click", async () => {
-        nutTick.disabled = true;
-        try {
-          await capNhatKeHoach(kh.ma, { da_hoan_thanh: !kh.da_hoan_thanh });
-          await taiKeHoach();
-        } catch (loi) {
-          if (khiCoLoi) khiCoLoi(loi.message);
-          nutTick.disabled = false;
-        }
+      nutTick.addEventListener("click", () => {
+        const trangThaiMoi = !kh.da_hoan_thanh;
+        chayThaoTacLacQuan(
+          (dl) => {
+            const idx = dl.danh_sach.findIndex((item) => item.ma === kh.ma);
+            if (idx === -1) return;
+            if (
+              (boLocHienTai === "chua_xong" && trangThaiMoi) ||
+              (boLocHienTai === "da_xong" && !trangThaiMoi)
+            ) {
+              dl.danh_sach.splice(idx, 1);
+            } else {
+              dl.danh_sach[idx].da_hoan_thanh = trangThaiMoi;
+            }
+          },
+          () => capNhatKeHoach(kh.ma, { da_hoan_thanh: trangThaiMoi })
+        );
       });
 
       const noiDungWrap = document.createElement("div");
@@ -230,11 +313,20 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
           taoNutHanhDongNho(
             "Làm hôm nay",
             "rounded-lg border border-chu_dao-200 bg-chu_dao-50 px-2.5 py-1 text-[11px] font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100",
-            async () => {
-              await capNhatKeHoach(kh.ma, { hanh_dong_chuyen: "lam_hom_nay" });
-              await taiKeHoach();
-              if (khiCanThongBao) khiCanThongBao("Đã đưa vào kế hoạch Hôm nay.");
-            }
+            () =>
+              chayThaoTacLacQuan(
+                (dl) => {
+                  const idx = dl.danh_sach.findIndex((item) => item.ma === kh.ma);
+                  if (idx === -1) return;
+                  if (loaiHienTai !== "ngay") {
+                    dl.danh_sach.splice(idx, 1);
+                  } else {
+                    dl.danh_sach[idx].ngay_muc_tieu = homNayIso;
+                  }
+                },
+                () => capNhatKeHoach(kh.ma, { hanh_dong_chuyen: "lam_hom_nay" }),
+                "Đã đưa vào kế hoạch Hôm nay."
+              )
           )
         );
       }
@@ -244,11 +336,17 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
           taoNutHanhDongNho(
             "Dời ngày mai",
             "rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100",
-            async () => {
-              await capNhatKeHoach(kh.ma, { hanh_dong_chuyen: "doi_ngay_mai" });
-              await taiKeHoach();
-              if (khiCanThongBao) khiCanThongBao("Đã dời kế hoạch sang ngày mai.");
-            }
+            () =>
+              chayThaoTacLacQuan(
+                (dl) => {
+                  const idx = dl.danh_sach.findIndex((item) => item.ma === kh.ma);
+                  if (idx !== -1) {
+                    dl.danh_sach[idx].ngay_muc_tieu = ngayMaiIso;
+                  }
+                },
+                () => capNhatKeHoach(kh.ma, { hanh_dong_chuyen: "doi_ngay_mai" }),
+                "Đã dời kế hoạch sang ngày mai."
+              )
           )
         );
       }
@@ -257,10 +355,13 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
         taoNutHanhDongNho(
           "Xóa",
           "rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-600 transition hover:bg-rose-100",
-          async () => {
-            await xoaKeHoach(kh.ma);
-            await taiKeHoach();
-          },
+          () =>
+            chayThaoTacLacQuan(
+              (dl) => {
+                dl.danh_sach = dl.danh_sach.filter((item) => item.ma !== kh.ma);
+              },
+              () => xoaKeHoach(kh.ma)
+            ),
           `Bạn có chắc muốn xóa kế hoạch "${kh.tieu_de}" không?`
         )
       );
@@ -272,9 +373,15 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
 
   async function taiKeHoach() {
     capNhatNutDieuKhien();
+    const loaiLucGoi = loaiHienTai;
+    const locLucGoi = boLocHienTai;
     try {
-      const duLieu = await layDanhSachKeHoach(loaiHienTai, boLocHienTai);
-      veDanhSach(duLieu);
+      const duLieu = await layDanhSachKeHoach(loaiLucGoi, locLucGoi);
+      if (loaiLucGoi !== loaiHienTai || locLucGoi !== boLocHienTai || soThaoTacDangChay > 0) {
+        return;
+      }
+      duLieuHienTai = duLieu;
+      veDanhSach(duLieuHienTai);
     } catch (loi) {
       if (khiCoLoi) khiCoLoi(loi.message);
     }
@@ -300,25 +407,32 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
     const tieuDe = inputTieuDeEl ? inputTieuDeEl.value.trim() : "";
     if (!tieuDe) return;
 
+    const loaiTao = loaiHienTai;
     dangLuu = true;
-    const nhanCu = nutLuuEl ? nutLuuEl.textContent : "Thêm";
+    soThaoTacDangChay += 1;
+    const nhanCu = nutLuuEl ? nutLuuEl.textContent : "Thêm kế hoạch";
     if (nutLuuEl) {
       nutLuuEl.disabled = true;
       nutLuuEl.textContent = "Đang lưu...";
     }
     try {
-      await taoKeHoach({
+      const keHoachMoi = await taoKeHoach({
         tieu_de: tieuDe,
-        loai_ke_hoach: loaiHienTai,
+        loai_ke_hoach: loaiTao,
         muc_do_uu_tien: selectUuTienEl ? selectUuTienEl.value : "trung_binh",
         mo_ta: inputMoTaEl && inputMoTaEl.value.trim() ? inputMoTaEl.value.trim() : null,
       });
       if (inputTieuDeEl) inputTieuDeEl.value = "";
       if (inputMoTaEl) inputMoTaEl.value = "";
-      await taiKeHoach();
+      if (loaiTao === loaiHienTai && boLocHienTai !== "da_xong") {
+        duLieuHienTai.danh_sach.push(keHoachMoi);
+        duLieuHienTai.tien_do = sapXepVaTinhTienDo(duLieuHienTai.danh_sach);
+        veDanhSach(duLieuHienTai);
+      }
     } catch (loi) {
       if (khiCoLoi) khiCoLoi(loi.message);
     } finally {
+      soThaoTacDangChay = Math.max(0, soThaoTacDangChay - 1);
       dangLuu = false;
       if (nutLuuEl) {
         nutLuuEl.disabled = false;
@@ -328,5 +442,8 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
   });
 
   capNhatNutDieuKhien();
-  return { taiKeHoach };
+  return {
+    taiKeHoach,
+    coThaoTacDangChay: () => soThaoTacDangChay > 0,
+  };
 }

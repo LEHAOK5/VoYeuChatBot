@@ -67,14 +67,13 @@ def cap_nhat_trang_thai_nhac_nho(
     kho: KhoDuLieu = Depends(lay_kho_du_lieu),
 ):
     """Cập nhật trạng thái nhắc nhở: hoàn thành, hoãn 15 phút hoặc kích hoạt lại."""
-    hien_tai = kho.lay_nhac_nho_theo_ma(ma)
-    if hien_tai is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy nhắc nhở.",
-        )
-
     if du_lieu.hanh_dong == "hoan":
+        hien_tai = kho.lay_nhac_nho_theo_ma(ma)
+        if hien_tai is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy nhắc nhở.",
+            )
         moc_goc = max(chuan_hoa_gio_vn(hien_tai["thoi_gian_nhac"]), gio_hien_tai_vn())
         thoi_gian_moi = moc_goc + timedelta(minutes=du_lieu.so_phut_hoan)
         ket_qua = kho.cap_nhat_nhac_nho(

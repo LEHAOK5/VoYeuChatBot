@@ -96,13 +96,6 @@ def cap_nhat_ke_hoach(
     kho: KhoDuLieu = Depends(lay_kho_du_lieu),
 ):
     """Cập nhật trạng thái, ưu tiên hoặc thao tác nhanh (Làm hôm nay / Dời ngày mai)."""
-    hien_co = kho.lay_ke_hoach_theo_ma(ma)
-    if hien_co is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy kế hoạch.",
-        )
-
     du_lieu_cap_nhat = du_lieu.model_dump(exclude_unset=True)
     hanh_dong_chuyen = du_lieu_cap_nhat.pop("hanh_dong_chuyen", None)
     hom_nay = ngay_hom_nay_vn()

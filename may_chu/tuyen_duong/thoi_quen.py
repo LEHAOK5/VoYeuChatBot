@@ -39,8 +39,9 @@ def thong_ke_tien_do_thoi_quen(
     """Thống kê tỷ lệ hoàn thành thói quen theo tuần (7 ngày) hoặc tháng (30 ngày)."""
     hom_nay = ngay_hom_nay_vn()
     tu_ngay, den_ngay, _ = tinh_khoang_ngay_thong_ke(pham_vi, hom_nay)
-    ds_thoi_quen = kho.lay_thoi_quen(ngay_kiem_tra=hom_nay, chi_dang_hoat_dong=True)
-    ds_nhat_ky = kho.lay_nhat_ky_thoi_quen(tu_ngay=tu_ngay, den_ngay=den_ngay)
+    ds_thoi_quen, ds_nhat_ky = kho.lay_du_lieu_thong_ke_thoi_quen(
+        ngay_kiem_tra=hom_nay, tu_ngay=tu_ngay, den_ngay=den_ngay
+    )
     return tinh_thong_ke_thoi_quen(
         danh_sach_thoi_quen=ds_thoi_quen,
         danh_sach_nhat_ky=ds_nhat_ky,
