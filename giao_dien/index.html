@@ -22,7 +22,11 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script>
+    if (localStorage.getItem("vo_yeu_dark_mode") === "1") {
+      document.documentElement.classList.add("dark");
+    }
     tailwind.config = {
+      darkMode: "class",
       theme: {
         extend: {
           colors: {
@@ -45,70 +49,73 @@
   <link rel="stylesheet" href="/kieu_dang/tuy_chinh.css" />
 </head>
 <body class="bg-chu_dao-50/70 text-slate-800 antialiased">
-  <div class="mx-auto flex h-[100dvh] w-full max-w-6xl flex-col bg-white shadow-sm lg:border-x lg:border-chu_dao-100">
-    <!-- Phần đầu ứng dụng -->
-    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-chu_dao-100 bg-white/95 px-3 py-2.5 backdrop-blur sm:px-5 sm:py-3">
+  <div class="app-shell mx-auto flex h-[100dvh] w-full max-w-6xl flex-col bg-white shadow-sm lg:border-x lg:border-chu_dao-100">
+    <!-- Phần đầu ứng dụng gọn gàng -->
+    <header class="flex items-center justify-between gap-2 border-b border-chu_dao-100 bg-white/95 px-3 py-2.5 backdrop-blur sm:px-5 sm:py-3">
       <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
-        <img
-          src="/bieu_tuong/icon-192.png"
-          alt="Biểu tượng Vợ yêu"
-          class="h-9 w-9 shrink-0 rounded-xl shadow-sm sm:h-10 sm:w-10"
-        />
+        <div class="relative shrink-0">
+          <img
+            src="/bieu_tuong/icon-192.png"
+            alt="Biểu tượng Vợ yêu"
+            class="h-9 w-9 rounded-xl shadow-sm sm:h-10 sm:w-10"
+          />
+          <span
+            aria-hidden="true"
+            class="absolute -bottom-0.5 -right-0.5 block h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900"
+          ></span>
+        </div>
         <div class="min-w-0">
           <h1 class="truncate text-base font-bold text-slate-900">Vợ yêu</h1>
-          <p class="hidden truncate text-xs text-slate-500 sm:block">
-            Trợ lý nhắc nhở &amp; thói quen
-          </p>
+          <div class="flex items-center gap-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+            <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+            <span>Đang hoạt động</span>
+          </div>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button
-          id="nut-chuong-bao"
-          type="button"
-          title="Bật hoặc thử chuông nhắc hẹn"
-          class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 active:scale-[0.98]"
-        >
-          <span>Chuông</span>
-        </button>
-        <button
-          id="nut-dong-bo"
-          type="button"
-          aria-label="Làm mới"
-          title="Làm mới"
-          class="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 active:scale-[0.98]"
-        >
-          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-        </button>
-        <button
-          id="nut-cai-app"
-          type="button"
-          class="hidden items-center gap-1 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-chu_dao-700 active:scale-[0.98]"
-        >
-          <span>Cài app</span>
-        </button>
-        <button
-          id="nut-thu-thong-bao"
-          type="button"
-          class="hidden items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 active:scale-[0.98]"
-        >
-          <span>Gửi thử</span>
-        </button>
+      <div class="flex shrink-0 items-center gap-1.5">
         <button
           id="nut-bat-thong-bao"
           type="button"
-          class="inline-flex items-center gap-1.5 rounded-xl border border-chu_dao-200 bg-chu_dao-50 px-2.5 py-1.5 text-xs font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100 active:scale-[0.98] sm:px-3"
+          title="Bấm để bật thông báo đẩy"
+          aria-label="Bấm để bật thông báo đẩy"
+          class="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 active:scale-[0.98]"
         >
-          <span>Thông báo</span>
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+          <span
+            id="cham-trang-thai-thong-bao"
+            class="hidden absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"
+          ></span>
         </button>
+
         <button
-          id="nut-khoa-pin"
+          id="nut-dark-mode"
           type="button"
-          class="hidden items-center rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
+          title="Chuyển sang chế độ tối"
+          aria-label="Chuyển sang chế độ tối"
+          class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 active:scale-[0.98]"
         >
-          <span>Khóa</span>
+          <svg id="icon-dark-toi" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+          <svg id="icon-dark-sang" class="hidden h-5 w-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+        </button>
+
+        <button
+          id="nut-cai-dat"
+          type="button"
+          title="Cài đặt"
+          aria-label="Mở cài đặt"
+          class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 active:scale-[0.98]"
+        >
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
         </button>
       </div>
     </header>
@@ -144,38 +151,75 @@
         </div>
 
         <div class="border-t border-chu_dao-100 bg-white px-3 py-2.5 sm:px-4">
-          <div class="mb-2 flex flex-wrap gap-1.5">
+          <div class="cuon-ngang-an mb-2 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5">
             <button
               type="button"
               data-goi-y="Chào Vợ yêu, hôm nay mình bắt đầu ngày mới nhé!"
-              class="nut-goi-y rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
+              class="nut-goi-y shrink-0 rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
             >
               Chào buổi sáng
             </button>
             <button
               type="button"
               data-goi-y="Tối nay 8h nhắc anh ôn từ vựng tiếng Anh nhé"
-              class="nut-goi-y rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
+              class="nut-goi-y shrink-0 rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
             >
               Nhắc tối nay 8h
             </button>
             <button
               type="button"
               data-goi-y="Hôm nay anh tập thể dục xong rồi nhé"
-              class="nut-goi-y rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
+              class="nut-goi-y shrink-0 rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
             >
               Check-in tập thể dục
             </button>
             <button
               type="button"
               data-goi-y="Thêm vào kế hoạch hôm nay: hoàn thành việc quan trọng ưu tiên cao"
-              class="nut-goi-y rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
+              class="nut-goi-y shrink-0 rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
             >
               Thêm kế hoạch hôm nay
             </button>
           </div>
 
-          <form id="bieu-mau-chat" class="flex items-end gap-2">
+          <div
+            id="khung-xem-truoc-anh"
+            class="mb-2 hidden items-center gap-2.5 rounded-2xl border border-chu_dao-200 bg-chu_dao-50/70 p-2"
+          >
+            <img
+              id="anh-xem-truoc-chat"
+              src=""
+              alt="Ảnh đính kèm"
+              class="h-12 w-12 shrink-0 rounded-xl object-cover shadow-sm"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-xs font-semibold text-slate-800">Ảnh đính kèm cho Vợ yêu</p>
+              <p id="thong-tin-anh-chat" class="text-[11px] text-slate-500"></p>
+            </div>
+            <button
+              id="nut-xoa-anh"
+              type="button"
+              aria-label="Xóa ảnh đính kèm"
+              class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm transition hover:text-rose-600"
+            >
+              ✕
+            </button>
+          </div>
+
+          <form id="bieu-mau-chat" class="flex items-end gap-1.5 sm:gap-2">
+            <input id="nhap-anh-chat" type="file" accept="image/*" class="hidden" />
+            <button
+              id="nut-chon-anh"
+              type="button"
+              aria-label="Đính kèm hoặc chụp ảnh"
+              title="Gửi ảnh thời khóa biểu, hóa đơn, việc cần làm"
+              class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10"
+            >
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </button>
             <button
               id="nut-micro"
               type="button"
@@ -190,9 +234,8 @@
             <textarea
               id="o-nhap-tin-nhan"
               rows="1"
-              placeholder="Nhắn hoặc bấm micro nói cho Vợ yêu..."
+              placeholder="Nhắn, nói hoặc gửi ảnh cho Vợ yêu..."
               class="max-h-28 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base text-slate-800 outline-none transition focus:border-chu_dao-400 focus:bg-white focus:ring-2 focus:ring-chu_dao-100 sm:text-sm"
-              required
             ></textarea>
             <button
               id="nut-gui-tin-nhan"
@@ -531,6 +574,125 @@
         <span>Thống kê</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Hộp thoại Cài đặt (gom Âm thanh chuông, Gửi thử, Làm mới, Dark Mode, Cài app & Khóa) -->
+  <div
+    id="hop-thoai-cai-dat"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-md space-y-4 rounded-3xl border border-chu_dao-100 bg-white p-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 class="text-base font-bold text-slate-900">Cài đặt Vợ yêu</h2>
+        <button
+          id="nut-dong-cai-dat"
+          type="button"
+          aria-label="Đóng cài đặt"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-600 transition hover:bg-slate-200"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <!-- Âm thanh chuông nhắc hẹn -->
+        <div class="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="text-sm font-semibold text-slate-800">Chuông nhắc hẹn</p>
+              <p class="text-[11px] text-slate-500">Phát âm thanh khi đến giờ nhắc nhở</p>
+            </div>
+            <button
+              id="nut-chuong-bao"
+              type="button"
+              class="rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white transition"
+            >
+              <span>Đang bật</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 pt-1">
+            <select
+              id="cd-kieu-chuong"
+              aria-label="Chọn âm thanh chuông"
+              class="flex-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 outline-none"
+            >
+              <option value="messenger">Kiểu Messenger (Mặc định)</option>
+              <option value="diu_nhe">Chuông dịu nhẹ (Buổi tối)</option>
+              <option value="bao_thuc">Báo thức rõ (Nhịp cao)</option>
+            </select>
+            <button
+              id="cd-nghe-thu-chuong"
+              type="button"
+              class="shrink-0 rounded-xl border border-chu_dao-200 bg-chu_dao-50 px-3 py-2 text-xs font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100"
+            >
+              Nghe thử
+            </button>
+          </div>
+        </div>
+
+        <!-- Thông báo đẩy & Đồng bộ -->
+        <div class="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-slate-800">Thông báo đẩy</p>
+              <p id="cd-trang-thai-push" class="text-[11px] text-slate-500">
+                Chưa bật thông báo đẩy (bấm biểu tượng Chuông để bật)
+              </p>
+            </div>
+            <button
+              id="nut-thu-thong-bao"
+              type="button"
+              class="shrink-0 rounded-xl border border-chu_dao-200 bg-chu_dao-50 px-3 py-1.5 text-xs font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span>Gửi thử</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button
+              id="nut-dong-bo"
+              type="button"
+              class="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+            >
+              Làm mới dữ liệu
+            </button>
+            <button
+              id="nut-cai-app"
+              type="button"
+              class="hidden flex-1 rounded-xl bg-chu_dao-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-chu_dao-700"
+            >
+              <span>Cài app</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Giao diện & Bảo mật -->
+        <div class="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+          <div>
+            <p class="text-sm font-semibold text-slate-800">Chế độ tối (Dark Mode)</p>
+            <p class="text-[11px] text-slate-500">Dịu mắt hơn khi sử dụng buổi tối</p>
+          </div>
+          <button
+            id="cd-dark-mode"
+            type="button"
+            class="rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition"
+          >
+            <span id="cd-nhan-dark-mode">Đang tắt</span>
+          </button>
+        </div>
+
+        <button
+          id="nut-khoa-pin"
+          type="button"
+          class="hidden w-full rounded-2xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-100"
+        >
+          <span>Khóa ứng dụng (PIN)</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Hộp thoại nhắc hẹn có chuông reo kiểu Messenger -->

@@ -5,8 +5,12 @@ create table if not exists public.tin_nhan (
     ma bigserial primary key,
     vai_tro text not null check (vai_tro in ('nguoi_dung', 'tro_ly')),
     noi_dung text not null,
+    du_lieu_kem jsonb,
     thoi_gian_tao timestamptz not null default now()
 );
+
+alter table public.tin_nhan
+    add column if not exists du_lieu_kem jsonb;
 
 create index if not exists idx_tin_nhan_thoi_gian_tao
     on public.tin_nhan (thoi_gian_tao asc, ma asc);

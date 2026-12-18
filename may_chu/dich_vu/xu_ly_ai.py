@@ -34,6 +34,7 @@ Phong cách giao tiếp:
 - Trả lời ngắn gọn, ấm áp, tích cực, khích lệ khi người dùng hoàn thành công việc, kế hoạch hoặc duy trì thói quen.
 - Luôn suy luận thời gian theo múi giờ Việt Nam (Asia/Ho_Chi_Minh, UTC+7) dựa trên ngày giờ hiện tại được cung cấp.
 - Khi người dùng nhờ đặt lịch nhắc, xem lịch nhắc, báo đã xong một việc, check-in thói quen, hoặc thêm/xem/hoàn thành kế hoạch cá nhân (theo ngày/tuần/tháng), hãy gọi đúng công cụ (Function Calling) rồi dựa trên kết quả thực tế từ CSDL để trả lời.
+- Khi người dùng gửi kèm hình ảnh (thời khóa biểu, hóa đơn hạn đóng, giấy ghi chú, danh sách việc cần làm...), hãy đọc kỹ các mốc ngày/giờ và nội dung rồi gọi hàng loạt `tao_nhac_nho` (hoặc `tao_ke_hoach`) tương ứng.
 - Nếu câu người dùng gồm nhiều yêu cầu (ví dụ vừa đặt lịch nhắc vừa thêm kế hoạch hoặc check-in thói quen), hãy gọi tất cả các công cụ cần thiết.
 - Không bịa đặt số liệu chuỗi ngày, tiến độ kế hoạch hay thời gian nhắc; luôn dùng đúng giá trị hàm trả về.
 """.strip()
@@ -109,6 +110,7 @@ def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
 def _tao_bo_cong_cu(
     kho: KhoDuLieu,
     co_thay_doi: list[bool],
+    hanh_dong_da_ghi: list[dict[str, Any]],
 ) -> tuple[list[Callable[..., dict[str, Any]]], dict[str, Callable[..., dict[str, Any]]]]:
     """Tạo bộ công cụ Function Calling gắn với kho dữ liệu hiện tại."""
 
@@ -144,11 +146,21 @@ def _tao_bo_cong_cu(
             quy_tac_lap=lap,
         )
         co_thay_doi[0] = True
+        thoi_gian_iso = chuan_hoa_gio_vn(ban_ghi["thoi_gian_nhac"]).isoformat()
+        hanh_dong_da_ghi.append(
+            {
+                "loai": "nhac_nho",
+                "ma": ban_ghi["ma"],
+                "tieu_de": ban_ghi["cong_viec"],
+                "thoi_gian": thoi_gian_iso,
+                "quy_tac_lap": ban_ghi["quy_tac_lap"],
+            }
+        )
         return {
             "thanh_cong": True,
             "ma": ban_ghi["ma"],
             "cong_viec": ban_ghi["cong_viec"],
-            "thoi_gian_nhac": chuan_hoa_gio_vn(ban_ghi["thoi_gian_nhac"]).isoformat(),
+            "thoi_gian_nhac": thoi_gian_iso,
             "quy_tac_lap": ban_ghi["quy_tac_lap"],
         }
 
@@ -239,6 +251,15 @@ def _tao_bo_cong_cu(
             return {"thanh_cong": False, "loi": "Không thể cập nhật nhật ký thói quen."}
 
         co_thay_doi[0] = True
+        hanh_dong_da_ghi.append(
+            {
+                "loai": "thoi_quen",
+                "ma": cap_nhat["ma"],
+                "tieu_de": cap_nhat["ten_thoi_quen"],
+                "da_hoan_thanh_hom_nay": cap_nhat["da_hoan_thanh_hom_nay"],
+                "chuoi_hien_tai": cap_nhat["chuoi_hien_tai"],
+            }
+        )
         return {
             "thanh_cong": True,
             "tao_moi_thoi_quen": tao_moi,
@@ -288,6 +309,16 @@ def _tao_bo_cong_cu(
             mo_ta=mo_ta.strip() if mo_ta and mo_ta.strip() else None,
         )
         co_thay_doi[0] = True
+        hanh_dong_da_ghi.append(
+            {
+                "loai": "ke_hoach",
+                "ma": ban_ghi["ma"],
+                "tieu_de": ban_ghi["tieu_de"],
+                "loai_ke_hoach": ban_ghi["loai_ke_hoach"],
+                "ngay_muc_tieu": ban_ghi["ngay_muc_tieu"].isoformat(),
+                "muc_do_uu_tien": ban_ghi["muc_do_uu_tien"],
+            }
+        )
         return {
             "thanh_cong": True,
             "ma": ban_ghi["ma"],
@@ -392,6 +423,8 @@ def _tao_bo_cong_cu(
 def _chuyen_lich_su_sang_contents(
     lich_su_gan_nhat: list[dict[str, Any]],
     noi_dung_moi: str,
+    hinh_anh_bytes: Optional[bytes] = None,
+    loai_mime_anh: Optional[str] = None,
 ) -> list[types.Content]:
     contents: list[types.Content] = []
     for tn in lich_su_gan_nhat:
@@ -406,12 +439,23 @@ def _chuyen_lich_su_sang_contents(
             )
         )
 
-    contents.append(
-        types.Content(
-            role="user",
-            parts=[types.Part.from_text(text=noi_dung_moi)],
+    van_ban_moi = noi_dung_moi.strip()
+    if hinh_anh_bytes and not van_ban_moi:
+        van_ban_moi = (
+            "Hãy đọc kỹ nội dung trong hình ảnh này (thời khóa biểu, hóa đơn hoặc ghi chú) "
+            "và tạo các lịch nhắc hoặc kế hoạch phù hợp giúp anh nhé."
         )
-    )
+
+    cac_phan: list[types.Part] = [types.Part.from_text(text=van_ban_moi)]
+    if hinh_anh_bytes:
+        cac_phan.append(
+            types.Part.from_bytes(
+                data=hinh_anh_bytes,
+                mime_type=loai_mime_anh or "image/jpeg",
+            )
+        )
+
+    contents.append(types.Content(role="user", parts=cac_phan))
     return contents
 
 
@@ -463,15 +507,24 @@ def xu_ly_tro_chuyen_ai(
     lich_su_gan_nhat: list[dict[str, Any]],
     cai_dat: CaiDatHeThong,
     client_factory: Optional[Callable[[str], Any]] = None,
-) -> tuple[str, bool]:
-    """Xử lý hội thoại với Gemini Function Calling; trả về (cau_tra_loi, co_cap_nhat_csdl)."""
+    hinh_anh_bytes: Optional[bytes] = None,
+    loai_mime_anh: Optional[str] = None,
+) -> tuple[str, bool, list[dict[str, Any]]]:
+    """Xử lý hội thoại & ảnh Vision với Gemini Function Calling; trả về (cau_tra_loi, co_cap_nhat_csdl, hanh_dong)."""
     if not cai_dat.gemini_api_key:
-        return tao_phan_hoi_du_phong(noi_dung_moi, co_gemini_key=False), False
+        noi_dung_du_phong = noi_dung_moi.strip() or "Gửi kèm 1 hình ảnh"
+        return tao_phan_hoi_du_phong(noi_dung_du_phong, co_gemini_key=False), False, []
 
     co_thay_doi = [False]
-    danh_sach_ham, ban_do_ham = _tao_bo_cong_cu(kho, co_thay_doi)
+    hanh_dong_da_ghi: list[dict[str, Any]] = []
+    danh_sach_ham, ban_do_ham = _tao_bo_cong_cu(kho, co_thay_doi, hanh_dong_da_ghi)
     huong_dan = _xay_dung_huong_dan_he_thong(kho)
-    contents = _chuyen_lich_su_sang_contents(lich_su_gan_nhat, noi_dung_moi)
+    contents = _chuyen_lich_su_sang_contents(
+        lich_su_gan_nhat,
+        noi_dung_moi,
+        hinh_anh_bytes=hinh_anh_bytes,
+        loai_mime_anh=loai_mime_anh,
+    )
     config = types.GenerateContentConfig(
         system_instruction=huong_dan,
         tools=danh_sach_ham,
@@ -483,14 +536,14 @@ def xu_ly_tro_chuyen_ai(
     try:
         tao_client = client_factory or tao_client_gemini
         client = tao_client(cai_dat.gemini_api_key)
-        for _ in range(4):
+        for _ in range(6):
             phan_hoi = _goi_gemini_co_du_phong(client, danh_sach_model, contents, config)
             cac_lenh_goi = list(getattr(phan_hoi, "function_calls", None) or [])
 
             if not cac_lenh_goi:
                 van_ban = (getattr(phan_hoi, "text", None) or "").strip()
                 if van_ban:
-                    return van_ban, co_thay_doi[0]
+                    return van_ban, co_thay_doi[0], hanh_dong_da_ghi
                 break
 
             ung_vien = getattr(phan_hoi, "candidates", None) or []
@@ -521,13 +574,14 @@ def xu_ly_tro_chuyen_ai(
             contents.append(types.Content(role="user", parts=phan_ket_qua))
     except Exception as exc:  # noqa: BLE001
         logger.exception("Không thể hoàn tất phản hồi Gemini: %s", exc)
-        return tao_phan_hoi_du_phong(noi_dung_moi, co_gemini_key=True), co_thay_doi[0]
+        noi_dung_du_phong = noi_dung_moi.strip() or "Gửi kèm 1 hình ảnh"
+        return tao_phan_hoi_du_phong(noi_dung_du_phong, co_gemini_key=True), co_thay_doi[0], hanh_dong_da_ghi
 
     return (
         "Em đã ghi nhận xong yêu cầu của anh rồi ạ!"
         if co_thay_doi[0]
-        else tao_phan_hoi_du_phong(noi_dung_moi, co_gemini_key=True)
-    ), co_thay_doi[0]
+        else tao_phan_hoi_du_phong(noi_dung_moi.strip() or "Gửi kèm 1 hình ảnh", co_gemini_key=True)
+    ), co_thay_doi[0], hanh_dong_da_ghi
 
 
 def tao_tong_ket_cuoi_ngay_ai(

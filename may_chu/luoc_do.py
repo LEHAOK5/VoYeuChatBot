@@ -1,24 +1,27 @@
 """Lược đồ Pydantic cho dữ liệu vào/ra của các API Vợ yêu."""
 
 from datetime import date, datetime
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
 VaiTroTinNhan = Literal["nguoi_dung", "tro_ly"]
 QuyTacLap = Literal["khong", "hang_ngay", "hang_tuan", "hang_thang"]
 TrangThaiNhacNho = Literal["cho_nhac", "da_gui", "da_xong", "hoan"]
-HanhDongNhacNho = Literal["da_xong", "hoan", "cho_nhac"]
+HanhDongNhacNho = Literal["da_xong", "hoan", "cho_nhac", "sua_gio"]
 
 
 class TinNhanTao(BaseModel):
-    noi_dung: str = Field(..., min_length=1, max_length=4000)
+    noi_dung: str = Field(default="", max_length=4000)
+    hinh_anh_base64: Optional[str] = Field(default=None, max_length=2_500_000)
+    loai_mime_anh: Optional[str] = Field(default=None, max_length=50)
 
 
 class TinNhanPhanHoi(BaseModel):
     ma: int
     vai_tro: VaiTroTinNhan
     noi_dung: str
+    du_lieu_kem: Optional[list[dict[str, Any]]] = None
     thoi_gian_tao: datetime
 
 
@@ -37,6 +40,8 @@ class NhacNhoTao(BaseModel):
 class NhacNhoCapNhat(BaseModel):
     hanh_dong: HanhDongNhacNho
     so_phut_hoan: int = Field(default=15, ge=1, le=1440)
+    thoi_gian_nhac_moi: Optional[datetime] = None
+    cong_viec_moi: Optional[str] = Field(default=None, max_length=500)
 
 
 class NhacNhoPhanHoi(BaseModel):

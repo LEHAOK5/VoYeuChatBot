@@ -16,6 +16,18 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
   let phamViHienTai = "tuan";
   let chartXuHuong = null;
   let chartThoiQuen = null;
+  let duLieuGanNhat = null;
+
+  function layMauGiaoDien() {
+    const laToi = document.documentElement.classList.contains("dark");
+    return {
+      chu: laToi ? "#94A3B8" : "#64748B",
+      luoi: laToi ? "rgba(148, 163, 184, 0.14)" : "rgba(148, 163, 184, 0.18)",
+      duong: laToi ? "#818CF8" : "#1A1AFF",
+      nenDuong: laToi ? "rgba(129, 140, 248, 0.18)" : "rgba(26, 26, 255, 0.12)",
+      cot: laToi ? "rgba(129, 140, 248, 0.85)" : "rgba(26, 26, 255, 0.85)",
+    };
+  }
 
   function capNhatNutPhamVi() {
     cacNutPhamVi.forEach((nut) => {
@@ -30,10 +42,17 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
     if (!canvasXuHuong || typeof window.Chart !== "function") return;
     const nhan = theoNgay.map((d) => d.nhan_ngay);
     const giaTri = theoNgay.map((d) => d.ty_le_phan_tram);
+    const mau = layMauGiaoDien();
 
     if (chartXuHuong) {
       chartXuHuong.data.labels = nhan;
       chartXuHuong.data.datasets[0].data = giaTri;
+      chartXuHuong.data.datasets[0].borderColor = mau.duong;
+      chartXuHuong.data.datasets[0].backgroundColor = mau.nenDuong;
+      chartXuHuong.data.datasets[0].pointBackgroundColor = mau.duong;
+      chartXuHuong.options.scales.y.ticks.color = mau.chu;
+      chartXuHuong.options.scales.y.grid.color = mau.luoi;
+      chartXuHuong.options.scales.x.ticks.color = mau.chu;
       chartXuHuong.update();
       chartXuHuong.resize();
       return;
@@ -47,12 +66,12 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
           {
             label: "Tỷ lệ hoàn thành (%)",
             data: giaTri,
-            borderColor: "#1A1AFF",
-            backgroundColor: "rgba(26, 26, 255, 0.12)",
+            borderColor: mau.duong,
+            backgroundColor: mau.nenDuong,
             borderWidth: 2.5,
             pointRadius: 3,
             pointHoverRadius: 5,
-            pointBackgroundColor: "#1A1AFF",
+            pointBackgroundColor: mau.duong,
             fill: true,
             tension: 0.32,
           },
@@ -74,14 +93,16 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
             min: 0,
             max: 100,
             ticks: {
+              color: mau.chu,
               stepSize: 25,
               callback: (val) => `${val}%`,
               font: { size: 11 },
             },
-            grid: { color: "rgba(148, 163, 184, 0.18)" },
+            grid: { color: mau.luoi },
           },
           x: {
             ticks: {
+              color: mau.chu,
               maxRotation: 0,
               autoSkip: true,
               maxTicksLimit: 8,
@@ -100,10 +121,15 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
       t.ten_thoi_quen.length > 22 ? `${t.ten_thoi_quen.slice(0, 21)}…` : t.ten_thoi_quen
     );
     const giaTri = theoThoiQuen.map((t) => t.ty_le_phan_tram);
+    const mau = layMauGiaoDien();
 
     if (chartThoiQuen) {
       chartThoiQuen.data.labels = nhan;
       chartThoiQuen.data.datasets[0].data = giaTri;
+      chartThoiQuen.data.datasets[0].backgroundColor = mau.cot;
+      chartThoiQuen.options.scales.x.ticks.color = mau.chu;
+      chartThoiQuen.options.scales.x.grid.color = mau.luoi;
+      chartThoiQuen.options.scales.y.ticks.color = mau.chu;
       chartThoiQuen.update();
       chartThoiQuen.resize();
       return;
@@ -117,7 +143,7 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
           {
             label: "Tỷ lệ duy trì (%)",
             data: giaTri,
-            backgroundColor: "rgba(26, 26, 255, 0.85)",
+            backgroundColor: mau.cot,
             borderRadius: 6,
             maxBarThickness: 24,
           },
@@ -144,14 +170,15 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
             min: 0,
             max: 100,
             ticks: {
+              color: mau.chu,
               stepSize: 25,
               callback: (val) => `${val}%`,
               font: { size: 11 },
             },
-            grid: { color: "rgba(148, 163, 184, 0.18)" },
+            grid: { color: mau.luoi },
           },
           y: {
-            ticks: { font: { size: 11 } },
+            ticks: { color: mau.chu, font: { size: 11 } },
             grid: { display: false },
           },
         },
@@ -162,6 +189,7 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
   async function taiThongKe() {
     try {
       const duLieu = await layThongKeThoiQuen(phamViHienTai);
+      duLieuGanNhat = duLieu;
       const tq = duLieu.tong_quan || {};
 
       if (tyLeTbEl) tyLeTbEl.textContent = `${tq.ty_le_trung_binh ?? 0}%`;
@@ -185,6 +213,13 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
       }
     }
   }
+
+  window.addEventListener("vo-yeu-doi-giao-dien", () => {
+    if (duLieuGanNhat && (duLieuGanNhat.tong_quan?.tong_thoi_quen ?? 0) > 0) {
+      veBieuDoXuHuong(duLieuGanNhat.theo_ngay || []);
+      veBieuDoThoiQuen(duLieuGanNhat.theo_thoi_quen || []);
+    }
+  });
 
   cacNutPhamVi.forEach((nut) => {
     nut.addEventListener("click", async () => {

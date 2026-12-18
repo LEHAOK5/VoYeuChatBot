@@ -6,7 +6,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from may_chu.cau_hinh import lay_cai_dat
-from may_chu.dich_vu.lap_lich import thuc_hien_quet_nhac_nho, thuc_hien_tong_ket_ngay
+from may_chu.dich_vu.lap_lich import (
+    thuc_hien_nhac_thoi_quen_chua_xong,
+    thuc_hien_quet_nhac_nho,
+    thuc_hien_tong_ket_ngay,
+)
 from may_chu.ket_noi_csdl import KhoDuLieu, lay_kho_du_lieu
 
 router = APIRouter(prefix="/api/lich-tu-dong", tags=["Lịch tự động"])
@@ -47,3 +51,9 @@ def quet_nhac_nho_den_han(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
 def tong_ket_cuoi_ngay(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
     """Tổng kết cuối ngày bằng Gemini AI lúc 22:00 VN, lưu tin nhắn và đẩy Web Push."""
     return thuc_hien_tong_ket_ngay(kho=kho, cai_dat=lay_cai_dat())
+
+
+@router.get("/nhac-thoi-quen", dependencies=[Depends(xac_thuc_cron)])
+def nhac_thoi_quen_chua_xong(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
+    """Kiểm tra thói quen chưa check-in lúc 21:00 VN và nhắc khéo trước khi hết ngày."""
+    return thuc_hien_nhac_thoi_quen_chua_xong(kho=kho, cai_dat=lay_cai_dat())

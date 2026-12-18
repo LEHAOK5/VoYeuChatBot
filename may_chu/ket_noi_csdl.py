@@ -6,7 +6,7 @@ from queue import Empty, Full, LifoQueue
 from typing import Any, Callable, Optional
 
 import psycopg2
-from psycopg2.extras import RealDictCursor
+from psycopg2.extras import Json, RealDictCursor
 
 from may_chu.cau_hinh import chuan_hoa_gio_vn, gio_hien_tai_vn, lay_cai_dat, ngay_hom_nay_vn
 from may_chu.dich_vu.ke_hoach_helper import chuan_hoa_ngay_muc_tieu, sap_xep_ke_hoach
@@ -93,7 +93,12 @@ class KhoDuLieu(ABC):
     def lay_tin_nhan(self, gioi_han: int = 100) -> list[dict[str, Any]]: ...
 
     @abstractmethod
-    def luu_tin_nhan(self, vai_tro: str, noi_dung: str) -> dict[str, Any]: ...
+    def luu_tin_nhan(
+        self,
+        vai_tro: str,
+        noi_dung: str,
+        du_lieu_kem: Optional[list[dict[str, Any]]] = None,
+    ) -> dict[str, Any]: ...
 
     @abstractmethod
     def lay_nhac_nho(self, trang_thai: Optional[str] = None) -> list[dict[str, Any]]: ...
@@ -112,7 +117,11 @@ class KhoDuLieu(ABC):
         ma: int,
         trang_thai: str,
         thoi_gian_nhac: Optional[datetime] = None,
+        cong_viec: Optional[str] = None,
     ) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def da_gui_nhac_thoi_quen_hom_nay(self, ngay: date) -> bool: ...
 
     @abstractmethod
     def xoa_nhac_nho(self, ma: int) -> bool: ...
@@ -318,9 +327,9 @@ class KhoPostgres(KhoDuLieu):
     def lay_tin_nhan(self, gioi_han: int = 100) -> list[dict[str, Any]]:
         rows = self._thuc_thi(
             """
-            SELECT ma, vai_tro, noi_dung, thoi_gian_tao
+            SELECT ma, vai_tro, noi_dung, du_lieu_kem, thoi_gian_tao
             FROM (
-                SELECT ma, vai_tro, noi_dung, thoi_gian_tao
+                SELECT ma, vai_tro, noi_dung, du_lieu_kem, thoi_gian_tao
                 FROM public.tin_nhan
                 ORDER BY thoi_gian_tao DESC, ma DESC
                 LIMIT %s
@@ -331,18 +340,39 @@ class KhoPostgres(KhoDuLieu):
         )
         return rows or []
 
-    def luu_tin_nhan(self, vai_tro: str, noi_dung: str) -> dict[str, Any]:
+    def luu_tin_nhan(
+        self,
+        vai_tro: str,
+        noi_dung: str,
+        du_lieu_kem: Optional[list[dict[str, Any]]] = None,
+    ) -> dict[str, Any]:
+        kem_json = Json(du_lieu_kem) if du_lieu_kem is not None else None
         row = self._thuc_thi(
             """
-            INSERT INTO public.tin_nhan (vai_tro, noi_dung)
-            VALUES (%s, %s)
-            RETURNING ma, vai_tro, noi_dung, thoi_gian_tao
+            INSERT INTO public.tin_nhan (vai_tro, noi_dung, du_lieu_kem)
+            VALUES (%s, %s, %s)
+            RETURNING ma, vai_tro, noi_dung, du_lieu_kem, thoi_gian_tao
             """,
-            (vai_tro, noi_dung),
+            (vai_tro, noi_dung, kem_json),
             lay_mot=True,
         )
         assert row is not None
         return row
+
+    def da_gui_nhac_thoi_quen_hom_nay(self, ngay: date) -> bool:
+        mau = Json([{"loai": "nhac_thoi_quen_21h", "ngay": ngay.isoformat()}])
+        row = self._thuc_thi(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM public.tin_nhan
+                WHERE vai_tro = 'tro_ly' AND du_lieu_kem @> %s::jsonb
+            ) AS da_co
+            """,
+            (mau,),
+            lay_mot=True,
+        )
+        return bool(row and row.get("da_co"))
 
     def lay_nhac_nho(self, trang_thai: Optional[str] = None) -> list[dict[str, Any]]:
         if trang_thai:
@@ -399,26 +429,25 @@ class KhoPostgres(KhoDuLieu):
         ma: int,
         trang_thai: str,
         thoi_gian_nhac: Optional[datetime] = None,
+        cong_viec: Optional[str] = None,
     ) -> Optional[dict[str, Any]]:
+        cot_set = ["trang_thai = %s"]
+        tham_so: list[Any] = [trang_thai]
         if thoi_gian_nhac is not None:
-            return self._thuc_thi(
-                """
-                UPDATE public.nhac_nho
-                SET trang_thai = %s, thoi_gian_nhac = %s
-                WHERE ma = %s
-                RETURNING ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao
-                """,
-                (trang_thai, chuan_hoa_gio_vn(thoi_gian_nhac), ma),
-                lay_mot=True,
-            )
+            cot_set.append("thoi_gian_nhac = %s")
+            tham_so.append(chuan_hoa_gio_vn(thoi_gian_nhac))
+        if cong_viec is not None:
+            cot_set.append("cong_viec = %s")
+            tham_so.append(cong_viec)
+        tham_so.append(ma)
         return self._thuc_thi(
-            """
+            f"""
             UPDATE public.nhac_nho
-            SET trang_thai = %s
+            SET {', '.join(cot_set)}
             WHERE ma = %s
             RETURNING ma, cong_viec, thoi_gian_nhac, quy_tac_lap, trang_thai, thoi_gian_tao
             """,
-            (trang_thai, ma),
+            tuple(tham_so),
             lay_mot=True,
         )
 
@@ -789,7 +818,7 @@ class KhoSupabase(KhoDuLieu):
     def lay_tin_nhan(self, gioi_han: int = 100) -> list[dict[str, Any]]:
         res = (
             self._client.table("tin_nhan")
-            .select("ma, vai_tro, noi_dung, thoi_gian_tao")
+            .select("ma, vai_tro, noi_dung, du_lieu_kem, thoi_gian_tao")
             .order("thoi_gian_tao", desc=True)
             .order("ma", desc=True)
             .limit(gioi_han)
@@ -800,15 +829,30 @@ class KhoSupabase(KhoDuLieu):
             r["thoi_gian_tao"] = _chuyen_thoi_gian(r["thoi_gian_tao"])
         return rows
 
-    def luu_tin_nhan(self, vai_tro: str, noi_dung: str) -> dict[str, Any]:
-        res = (
-            self._client.table("tin_nhan")
-            .insert({"vai_tro": vai_tro, "noi_dung": noi_dung})
-            .execute()
-        )
+    def luu_tin_nhan(
+        self,
+        vai_tro: str,
+        noi_dung: str,
+        du_lieu_kem: Optional[list[dict[str, Any]]] = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"vai_tro": vai_tro, "noi_dung": noi_dung}
+        if du_lieu_kem is not None:
+            payload["du_lieu_kem"] = du_lieu_kem
+        res = self._client.table("tin_nhan").insert(payload).execute()
         row = dict(res.data[0])
         row["thoi_gian_tao"] = _chuyen_thoi_gian(row["thoi_gian_tao"])
         return row
+
+    def da_gui_nhac_thoi_quen_hom_nay(self, ngay: date) -> bool:
+        res = (
+            self._client.table("tin_nhan")
+            .select("ma")
+            .eq("vai_tro", "tro_ly")
+            .contains("du_lieu_kem", [{"loai": "nhac_thoi_quen_21h", "ngay": ngay.isoformat()}])
+            .limit(1)
+            .execute()
+        )
+        return bool(res.data)
 
     def lay_nhac_nho(self, trang_thai: Optional[str] = None) -> list[dict[str, Any]]:
         q = self._client.table("nhac_nho").select(
@@ -864,10 +908,13 @@ class KhoSupabase(KhoDuLieu):
         ma: int,
         trang_thai: str,
         thoi_gian_nhac: Optional[datetime] = None,
+        cong_viec: Optional[str] = None,
     ) -> Optional[dict[str, Any]]:
         du_lieu: dict[str, Any] = {"trang_thai": trang_thai}
         if thoi_gian_nhac is not None:
             du_lieu["thoi_gian_nhac"] = chuan_hoa_gio_vn(thoi_gian_nhac).isoformat()
+        if cong_viec is not None:
+            du_lieu["cong_viec"] = cong_viec
         res = (
             self._client.table("nhac_nho").update(du_lieu).eq("ma", ma).execute()
         )
@@ -1157,15 +1204,35 @@ class KhoTamCucBo(KhoDuLieu):
     def lay_tin_nhan(self, gioi_han: int = 100) -> list[dict[str, Any]]:
         return [dict(x) for x in self._tin_nhan[-gioi_han:]]
 
-    def luu_tin_nhan(self, vai_tro: str, noi_dung: str) -> dict[str, Any]:
+    def luu_tin_nhan(
+        self,
+        vai_tro: str,
+        noi_dung: str,
+        du_lieu_kem: Optional[list[dict[str, Any]]] = None,
+    ) -> dict[str, Any]:
         item = {
             "ma": self._ma_ke_tiep("tin_nhan"),
             "vai_tro": vai_tro,
             "noi_dung": noi_dung,
+            "du_lieu_kem": list(du_lieu_kem) if du_lieu_kem is not None else None,
             "thoi_gian_tao": gio_hien_tai_vn(),
         }
         self._tin_nhan.append(item)
         return dict(item)
+
+    def da_gui_nhac_thoi_quen_hom_nay(self, ngay: date) -> bool:
+        ngay_iso = ngay.isoformat()
+        for tn in self._tin_nhan:
+            if tn.get("vai_tro") != "tro_ly":
+                continue
+            for muc in tn.get("du_lieu_kem") or []:
+                if (
+                    isinstance(muc, dict)
+                    and muc.get("loai") == "nhac_thoi_quen_21h"
+                    and muc.get("ngay") == ngay_iso
+                ):
+                    return True
+        return False
 
     def lay_nhac_nho(self, trang_thai: Optional[str] = None) -> list[dict[str, Any]]:
         ds = [
@@ -1201,12 +1268,15 @@ class KhoTamCucBo(KhoDuLieu):
         ma: int,
         trang_thai: str,
         thoi_gian_nhac: Optional[datetime] = None,
+        cong_viec: Optional[str] = None,
     ) -> Optional[dict[str, Any]]:
         for item in self._nhac_nho:
             if item["ma"] == ma:
                 item["trang_thai"] = trang_thai
                 if thoi_gian_nhac is not None:
                     item["thoi_gian_nhac"] = chuan_hoa_gio_vn(thoi_gian_nhac)
+                if cong_viec is not None:
+                    item["cong_viec"] = cong_viec
                 return dict(item)
         return None
 

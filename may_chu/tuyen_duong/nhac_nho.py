@@ -81,6 +81,19 @@ def cap_nhat_trang_thai_nhac_nho(
             trang_thai="cho_nhac",
             thoi_gian_nhac=thoi_gian_moi,
         )
+    elif du_lieu.hanh_dong == "sua_gio":
+        if du_lieu.thoi_gian_nhac_moi is None:
+            raise HTTPException(
+                status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+                detail="Vui lòng cung cấp thời gian nhắc mới.",
+            )
+        cong_viec_moi = du_lieu.cong_viec_moi.strip() if du_lieu.cong_viec_moi else None
+        ket_qua = kho.cap_nhat_nhac_nho(
+            ma=ma,
+            trang_thai="cho_nhac",
+            thoi_gian_nhac=du_lieu.thoi_gian_nhac_moi,
+            cong_viec=cong_viec_moi or None,
+        )
     else:
         ket_qua = kho.cap_nhat_nhac_nho(ma=ma, trang_thai=du_lieu.hanh_dong)
 

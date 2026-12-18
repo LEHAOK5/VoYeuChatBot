@@ -45,9 +45,12 @@ export function khoiTaoDangKyThongBao({
   khiCoCapNhatDuLieu,
   khiCoNhacNhoDenHan,
   khiThuChuong,
+  khiCanMoTab,
 }) {
   const nutThongBao = document.getElementById("nut-bat-thong-bao");
+  const chamThongBao = document.getElementById("cham-trang-thai-thong-bao");
   const nutThuGui = document.getElementById("nut-thu-thong-bao");
+  const dongTrangThaiPush = document.getElementById("cd-trang-thai-push");
   let boDemQuetNhacHen = null;
 
   if ("serviceWorker" in navigator) {
@@ -70,19 +73,42 @@ export function khoiTaoDangKyThongBao({
         typeof khiCoNhacNhoDenHan === "function"
       ) {
         khiCoNhacNhoDenHan([duLieu.nhac_nho], { tuWebPush: true });
+      } else if (duLieu.loai === "mo_tab_theo_url" && typeof khiCanMoTab === "function") {
+        try {
+          const urlDich = new URL(duLieu.url || "/", window.location.origin);
+          const tab = urlDich.searchParams.get("tab");
+          if (tab) khiCanMoTab(tab);
+        } catch (_) {
+          // Bỏ qua URL không hợp lệ
+        }
       }
     });
   }
 
   function capNhatTrangThaiNut(daBat) {
-    if (!nutThongBao) return;
-    const nhan = nutThongBao.querySelector("span");
-    if (nhan) {
-      nhan.textContent = daBat ? "Đã bật" : "Thông báo";
+    if (nutThongBao) {
+      nutThongBao.className = daBat
+        ? "relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-chu_dao-200 bg-chu_dao-50 text-chu_dao-600 transition hover:bg-chu_dao-100 active:scale-[0.98]"
+        : "relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 active:scale-[0.98]";
+      nutThongBao.setAttribute(
+        "title",
+        daBat ? "Thông báo đẩy đang bật" : "Bấm để bật thông báo đẩy"
+      );
+      nutThongBao.setAttribute(
+        "aria-label",
+        daBat ? "Thông báo đẩy đang bật" : "Bấm để bật thông báo đẩy"
+      );
+    }
+    if (chamThongBao) {
+      chamThongBao.classList.toggle("hidden", !daBat);
+    }
+    if (dongTrangThaiPush) {
+      dongTrangThaiPush.textContent = daBat
+        ? "Đã kết nối thông báo đẩy trên thiết bị này"
+        : "Chưa bật thông báo đẩy (bấm biểu tượng Chuông để bật)";
     }
     if (nutThuGui) {
-      nutThuGui.classList.toggle("hidden", !daBat);
-      nutThuGui.classList.toggle("inline-flex", daBat);
+      nutThuGui.disabled = !daBat;
     }
   }
 

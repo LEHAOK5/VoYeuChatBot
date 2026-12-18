@@ -206,3 +206,74 @@ def thuc_hien_tong_ket_ngay(
         "noi_dung_tong_ket": noi_dung_tong_ket,
         "ket_qua_push": ket_qua_push,
     }
+
+
+def thuc_hien_nhac_thoi_quen_chua_xong(
+    kho: KhoDuLieu,
+    cai_dat: CaiDatHeThong,
+    webpush_fn: Optional[Callable[..., Any]] = None,
+) -> dict[str, Any]:
+    """Nhắc khéo lúc 21:00 VN nếu vẫn còn thói quen đang theo dõi chưa check-in hôm nay."""
+    hom_nay = ngay_hom_nay_vn()
+    ds_thoi_quen = kho.lay_thoi_quen(ngay_kiem_tra=hom_nay, chi_dang_hoat_dong=True)
+    chua_xong = [tq for tq in ds_thoi_quen if not tq.get("da_hoan_thanh_hom_nay")]
+    if not chua_xong:
+        return {
+            "trang_thai": "bo_qua",
+            "ly_do": "da_hoan_thanh_het",
+            "ngay": hom_nay.isoformat(),
+        }
+
+    if kho.da_gui_nhac_thoi_quen_hom_nay(hom_nay):
+        return {
+            "trang_thai": "bo_qua",
+            "ly_do": "da_nhac_hom_nay",
+            "ngay": hom_nay.isoformat(),
+        }
+
+    chua_xong_sap_xep = sorted(
+        chua_xong,
+        key=lambda tq: (-int(tq.get("chuoi_hien_tai") or 0), int(tq.get("ma") or 0)),
+    )
+    mo_ta_tq = [
+        f"{tq['ten_thoi_quen']} (đang giữ chuỗi {tq['chuoi_hien_tai']} ngày)"
+        if int(tq.get("chuoi_hien_tai") or 0) > 0
+        else str(tq["ten_thoi_quen"])
+        for tq in chua_xong_sap_xep[:5]
+    ]
+    if len(chua_xong_sap_xep) == 1:
+        noi_dung = (
+            f"Anh ơi, 21:00 rồi nè! Hôm nay mình vẫn chưa check-in {mo_ta_tq[0]}. "
+            "Tranh thủ ít phút hoàn thành để giữ nhịp trước khi hết ngày nhé anh ❤️"
+        )
+    else:
+        noi_dung = (
+            f"Anh ơi, 21:00 rồi nè! Hôm nay mình vẫn còn {len(chua_xong_sap_xep)} thói quen chưa check-in: "
+            f"{', '.join(mo_ta_tq)}. Tranh thủ hoàn thành trước khi hết ngày nhé anh ❤️"
+        )
+
+    tin_nhan = kho.luu_tin_nhan(
+        "tro_ly",
+        noi_dung,
+        du_lieu_kem=[{"loai": "nhac_thoi_quen_21h", "ngay": hom_nay.isoformat()}],
+    )
+    tom_tat_push = noi_dung if len(noi_dung) <= 180 else noi_dung[:177] + "..."
+    ket_qua_push = gui_web_push_hang_loat(
+        kho=kho,
+        tieu_de="Vợ yêu nhắc thói quen 21:00",
+        noi_dung=tom_tat_push,
+        public_key=cai_dat.vapid_public_key,
+        private_key=cai_dat.vapid_private_key,
+        email=cai_dat.vapid_email,
+        ma_nhac_nho=None,
+        url="/?tab=thoi-quen",
+        webpush_fn=webpush_fn,
+    )
+    return {
+        "trang_thai": "da_nhac",
+        "ngay": hom_nay.isoformat(),
+        "ma_tin_nhan": tin_nhan["ma"],
+        "so_thoi_quen_chua_xong": len(chua_xong_sap_xep),
+        "noi_dung": noi_dung,
+        "ket_qua_push": ket_qua_push,
+    }

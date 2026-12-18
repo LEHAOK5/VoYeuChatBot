@@ -1,5 +1,6 @@
-"""Bộ kiểm thử tự động cho nền tảng Giai đoạn 1 của ứng dụng Vợ yêu."""
+"""Bộ kiểm thử tự động cho nền tảng ứng dụng Vợ yêu."""
 
+import base64
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import sys
@@ -764,3 +765,159 @@ def test_badge_thong_bao_android_trong_suot(client: TestClient):
     app_js = (THU_MUC_GOC / "giao_dien" / "ma_nguon" / "ung_dung.js").read_text(encoding="utf-8")
     assert 'badge: "/bieu_tuong/badge-96.png"' in sw_js
     assert 'badge: "/bieu_tuong/badge-96.png"' in app_js
+
+
+def test_action_cards_sua_gio_va_vision_hinh_anh(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setenv("GEMINI_API_KEY", "khoa-test-vision")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    # Kiểm tra lỗi đầu vào rỗng hoặc ảnh sai định dạng -> 422
+    assert client.post("/api/tro-chuyen", json={"noi_dung": "   "}).status_code == 422
+    assert (
+        client.post(
+            "/api/tro-chuyen",
+            json={"noi_dung": "", "hinh_anh_base64": "khong_phai_base64", "loai_mime_anh": "image/jpeg"},
+        ).status_code
+        == 422
+    )
+    anh_gia = base64.b64encode(b"\xff\xd8\xff\xe0test-jpeg-bytes").decode("ascii")
+    assert (
+        client.post(
+            "/api/tro-chuyen",
+            json={"noi_dung": "Đọc ảnh", "hinh_anh_base64": anh_gia, "loai_mime_anh": "application/pdf"},
+        ).status_code
+        == 422
+    )
+
+    da_nhan_anh: list[bool] = []
+
+    class FakeModelsVision:
+        def __init__(self) -> None:
+            self._buoc = 0
+
+        def generate_content(self, *, model: str, contents, config):
+            self._buoc += 1
+            if self._buoc == 1:
+                cac_phan = contents[-1].parts
+                da_nhan_anh.append(
+                    any(getattr(p, "inline_data", None) is not None for p in cac_phan)
+                )
+                fc1 = SimpleNamespace(
+                    id="v1",
+                    name="tao_nhac_nho",
+                    args={
+                        "cong_viec": "Báo thức họp nhóm",
+                        "thoi_gian_nhac": "2026-12-19T13:20:00+07:00",
+                        "quy_tac_lap": "khong",
+                    },
+                )
+                fc2 = SimpleNamespace(
+                    id="v2",
+                    name="tao_nhac_nho",
+                    args={
+                        "cong_viec": "Đóng tiền điện",
+                        "thoi_gian_nhac": "2026-12-19T19:00:00+07:00",
+                        "quy_tac_lap": "khong",
+                    },
+                )
+                content = types.Content(role="model", parts=[types.Part.from_text(text="vision")])
+                return SimpleNamespace(
+                    function_calls=[fc1, fc2],
+                    candidates=[SimpleNamespace(content=content)],
+                    text=None,
+                )
+            return SimpleNamespace(
+                function_calls=[],
+                candidates=[],
+                text="Em đã đọc ảnh và tạo 2 lịch nhắc vào bảng nhắc nhở cho anh rồi nhé!",
+            )
+
+    fake_client = SimpleNamespace(models=FakeModelsVision())
+    monkeypatch.setattr(xu_ly_ai, "tao_client_gemini", lambda api_key: fake_client)
+
+    res = client.post(
+        "/api/tro-chuyen",
+        json={"noi_dung": "", "hinh_anh_base64": anh_gia, "loai_mime_anh": "image/jpeg"},
+    )
+    assert res.status_code == 200
+    assert da_nhan_anh == [True]
+    body = res.json()
+    assert body["cap_nhat_du_lieu"] is True
+    assert body["tin_nhan_nguoi_dung"]["noi_dung"] == "[Đã gửi 1 hình ảnh để phân tích]"
+    action_cards = body["tin_nhan_tro_ly"]["du_lieu_kem"]
+    assert isinstance(action_cards, list) and len(action_cards) == 2
+    assert action_cards[0]["loai"] == "nhac_nho"
+    assert action_cards[0]["tieu_de"] == "Báo thức họp nhóm"
+
+    # Lịch sử GET /api/tin-nhan vẫn giữ nguyên du_lieu_kem (Action Cards)
+    lich_su = client.get("/api/tin-nhan").json()
+    assert lich_su[-1]["du_lieu_kem"][0]["ma"] == action_cards[0]["ma"]
+
+    # Thử thao tác [Sửa giờ] từ Action Card qua PATCH sua_gio
+    ma_nhac = action_cards[0]["ma"]
+    assert client.patch(f"/api/nhac-nho/{ma_nhac}", json={"hanh_dong": "sua_gio"}).status_code == 422
+    gio_moi = datetime(2026, 12, 19, 14, 15, tzinfo=cau_hinh.MUI_GIO_VN)
+    sua = client.patch(
+        f"/api/nhac-nho/{ma_nhac}",
+        json={"hanh_dong": "sua_gio", "thoi_gian_nhac_moi": gio_moi.isoformat()},
+    )
+    assert sua.status_code == 200
+    assert datetime.fromisoformat(sua.json()["thoi_gian_nhac"]) == gio_moi
+    assert sua.json()["trang_thai"] == "cho_nhac"
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_smart_nudge_thoi_quen_21h(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    cap_khoa = gui_thong_bao.sinh_cap_khoa_vapid()
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", cap_khoa["public_key"])
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", cap_khoa["private_key"])
+    monkeypatch.setenv("CRON_SECRET", "cron-smart-nudge")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    # Đăng ký 1 thiết bị push và 1 thói quen chưa check-in hôm nay
+    kho_tam.luu_thiet_bi_thong_bao("https://push.example/smart-nudge", "p256", "auth", "Android")
+    tq = kho_tam.tao_thoi_quen("Tập thể dục", 1)
+
+    da_day: list[dict[str, str]] = []
+
+    def fake_webpush(subscription_info, data, **kwargs):
+        import json
+
+        da_day.append(json.loads(data))
+        return SimpleNamespace(status_code=201)
+
+    monkeypatch.setattr(gui_thong_bao, "webpush", fake_webpush)
+
+    # Thiếu khóa -> 401
+    assert client.get("/api/lich-tu-dong/nhac-thoi-quen").status_code == 401
+
+    # Chưa check-in hôm nay -> gửi thông báo + lưu tin nhắn nhắc khéo
+    lan1 = client.get("/api/lich-tu-dong/nhac-thoi-quen?key=cron-smart-nudge")
+    assert lan1.status_code == 200
+    assert lan1.json()["trang_thai"] == "da_nhac"
+    assert "Tập thể dục" in lan1.json()["noi_dung"]
+    assert len(da_day) == 1
+    assert da_day[0]["url"] == "/?tab=thoi-quen"
+
+    # Gọi lại trong cùng ngày -> bỏ qua, không gửi trùng
+    lan2 = client.get("/api/lich-tu-dong/nhac-thoi-quen?key=cron-smart-nudge")
+    assert lan2.status_code == 200
+    assert lan2.json()["ly_do"] == "da_nhac_hom_nay"
+    assert len(da_day) == 1
+
+    # Nếu đã check-in hết -> bỏ qua
+    kho_tam.ghi_nhan_thoi_quen(tq["ma"], cau_hinh.ngay_hom_nay_vn(), True)
+    kq_het = lap_lich.thuc_hien_nhac_thoi_quen_chua_xong(
+        kho=kho_tam,
+        cai_dat=cau_hinh.lay_cai_dat(),
+        webpush_fn=fake_webpush,
+    )
+    assert kq_het["ly_do"] == "da_hoan_thanh_het"
+    cau_hinh.lay_cai_dat.cache_clear()

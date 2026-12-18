@@ -16,6 +16,10 @@
   ],
   "crons": [
     {
+      "path": "/api/lich-tu-dong/nhac-thoi-quen",
+      "schedule": "0 14 * * *"
+    },
+    {
       "path": "/api/lich-tu-dong/tong-ket-ngay",
       "schedule": "0 15 * * *"
     }

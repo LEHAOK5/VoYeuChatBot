@@ -8,13 +8,13 @@
 - **Giai đoạn 2 — Trí tuệ nhân tạo Gemini (Function Calling)**: Hiểu tiếng Việt tự nhiên theo múi giờ `Asia/Ho_Chi_Minh` (`UTC+7`), tự tạo/xem/hoàn thành nhắc nhở, kế hoạch cá nhân và check-in thói quen (`chuoi_hien_tai`, `chuoi_ky_luc`).
 - **Giai đoạn 3 — Web Push VAPID độc lập**: Đăng ký thiết bị (`PushSubscription`), đẩy thông báo qua `pywebpush`, nút thao tác nhanh `[Đã xong]` / `[Hoãn 15 phút]` trên Service Worker và tự xóa thiết bị hết hạn (`404`/`410`).
 - **Giai đoạn 4 — Lập lịch tự động & Bảo mật PIN**: Quét nhắc nhở đến hạn (hỗ trợ lặp hằng ngày/tuần/tháng), tổng kết cuối ngày 22:00 bằng AI lưu vào hội thoại & đẩy thông báo, và khóa PIN cá nhân bằng JWT HttpOnly Cookie (`MA_PIN_CA_NHAN`).
-- **Tính năng mở rộng đã tích hợp**: Ra lệnh bằng giọng nói tiếng Việt (Web Speech API), chuông reo nhắc hẹn kiểu Messenger, tab **Thống kê** vẽ biểu đồ tiến độ thói quen theo tuần/tháng bằng Chart.js, xóa thói quen kèm chống trùng tên, và **Kế hoạch cá nhân** theo Ngày / Tuần / Tháng đồng bộ với AI & tổng kết cuối ngày.
+- **Tính năng mở rộng đã tích hợp**: Ra lệnh bằng giọng nói tiếng Việt (Web Speech API), gửi ảnh qua **Gemini Vision** tạo hàng loạt lịch nhắc, **Action Cards** sửa giờ / hủy ngay trong khung chat, **Dark Mode** (`#0F172A`), bảng **Cài đặt (`⚙️`)** chọn âm thanh chuông, tab **Thống kê** vẽ biểu đồ tiến độ thói quen bằng Chart.js, **Kế hoạch cá nhân** (Ngày / Tuần / Tháng) và **Smart Nudge 21:00 VN** nhắc khéo thói quen chưa check-in.
 
 ## Cấu trúc thư mục
 
 ```text
 BotChatAi/
-├── vercel.json                      # Điều hướng /api/* -> api/index.py, /* -> giao_dien/, Cron 22:00 VN
+├── vercel.json                      # Điều hướng /api/* -> api/index.py, region sin1, Cron 21:00 & 22:00 VN
 ├── requirements.txt                 # Thư viện Python cho Vercel & máy cục bộ
 ├── .python-version                  # Cố định Python 3.12
 ├── .env.example                     # Mẫu biến môi trường

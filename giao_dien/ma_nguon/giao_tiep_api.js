@@ -57,10 +57,15 @@ export function layLichSuTinNhan(gioiHan = 100) {
   return goiApi(`/api/tin-nhan?gioi_han=${encodeURIComponent(gioiHan)}`);
 }
 
-export function guiTinNhanTroChuyen(noiDung) {
+export function guiTinNhanTroChuyen(noiDung, hinhAnh = null) {
+  const duLieu = { noi_dung: noiDung || "" };
+  if (hinhAnh && hinhAnh.base64) {
+    duLieu.hinh_anh_base64 = hinhAnh.base64;
+    duLieu.loai_mime_anh = hinhAnh.mimeType || "image/jpeg";
+  }
   return goiApi("/api/tro-chuyen", {
     method: "POST",
-    body: JSON.stringify({ noi_dung: noiDung }),
+    body: JSON.stringify(duLieu),
   });
 }
 
@@ -76,10 +81,14 @@ export function taoNhacNho(duLieu) {
   });
 }
 
-export function capNhatNhacNho(ma, hanhDong, soPhutHoan = 15) {
+export function capNhatNhacNho(ma, hanhDong, soPhutHoan = 15, tuyChonThem = {}) {
   return goiApi(`/api/nhac-nho/${ma}`, {
     method: "PATCH",
-    body: JSON.stringify({ hanh_dong: hanhDong, so_phut_hoan: soPhutHoan }),
+    body: JSON.stringify({
+      hanh_dong: hanhDong,
+      so_phut_hoan: soPhutHoan,
+      ...tuyChonThem,
+    }),
   });
 }
 
