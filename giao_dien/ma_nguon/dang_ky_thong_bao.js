@@ -1,10 +1,10 @@
-/* Đăng ký Service Worker, PushSubscription VAPID, gửi thử và quét nhắc nhở cục bộ */
+/* Đăng ký Service Worker, PushSubscription VAPID, phục hồi lỗi & quét nhắc nhở khi mở app */
 
 import {
   dangKyThietBiThongBao,
   guiThongBaoThuNghiem,
+  kiemTraNhacNhoDenHan,
   layKhoaCongKhaiThongBao,
-  quetNhacNhoCucBo,
 } from "./giao_tiep_api.js";
 
 function urlBase64SangUint8Array(base64String) {
@@ -27,26 +27,46 @@ function layTenThietBi() {
   return "Trình duyệt Web";
 }
 
+function giaiThichLoiDangKyPush(loi) {
+  const msg = String(loi && loi.message ? loi.message : loi || "");
+  if (/push service error|aborterror/i.test(msg)) {
+    return (
+      "Điện thoại đang chặn kết nối tới dịch vụ Push của Google (FCM). " +
+      "Hãy thử: tắt VPN / AdGuard / Private DNS, mở bằng Google Chrome chính thức, " +
+      "và bật Dịch vụ Google Play. Khi đang mở app, chuông reo vẫn hoạt động bình thường."
+    );
+  }
+  return `Không thể bật thông báo: ${msg}`;
+}
+
 export function khoiTaoDangKyThongBao({
   hienThongBao,
   khiCoCapNhatNhacNho,
   khiCoCapNhatDuLieu,
+  khiCoNhacNhoDenHan,
+  khiThuChuong,
 }) {
   const nutThongBao = document.getElementById("nut-bat-thong-bao");
   const nutThuGui = document.getElementById("nut-thu-thong-bao");
-  let boDemQuetCucBo = null;
+  let boDemQuetNhacHen = null;
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/dich-vu-nen.js").catch(() => {
+    navigator.serviceWorker.register("/dich-vu-nen.js", { scope: "/" }).catch(() => {
       // Bỏ qua nếu trình duyệt chặn ở môi trường không an toàn
     });
 
     navigator.serviceWorker.addEventListener("message", async (event) => {
-      const loai = event.data && event.data.loai;
-      if (loai === "cap_nhat_nhac_nho" && typeof khiCoCapNhatNhacNho === "function") {
+      const duLieu = event.data || {};
+      if (duLieu.loai === "cap_nhat_nhac_nho" && typeof khiCoCapNhatNhacNho === "function") {
         await khiCoCapNhatNhacNho();
-      } else if (loai === "cap_nhat_du_lieu" && typeof khiCoCapNhatDuLieu === "function") {
+      } else if (duLieu.loai === "cap_nhat_du_lieu" && typeof khiCoCapNhatDuLieu === "function") {
         await khiCoCapNhatDuLieu();
+      } else if (
+        duLieu.loai === "co_nhac_nho_den_han" &&
+        duLieu.nhac_nho &&
+        typeof khiCoNhacNhoDenHan === "function"
+      ) {
+        khiCoNhacNhoDenHan([duLieu.nhac_nho], { tuWebPush: true });
       }
     });
   }
@@ -75,6 +95,31 @@ export function khoiTaoDangKyThongBao({
       khoa_auth: keys.auth,
       ten_thiet_bi: layTenThietBi(),
     });
+  }
+
+  async function dangKyPushCoTuPhucHoi(reg, applicationServerKey) {
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) return sub;
+
+    try {
+      return await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+    } catch (loiLan1) {
+      // Thử dọn subscription kẹt & cập nhật Service Worker rồi đăng ký lại 1 lần
+      try {
+        const subCu = await reg.pushManager.getSubscription();
+        if (subCu) await subCu.unsubscribe();
+        await reg.update();
+        return await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey,
+        });
+      } catch (_) {
+        throw loiLan1;
+      }
+    }
   }
 
   async function kiemTraSubscriptionHienCo() {
@@ -111,19 +156,15 @@ export function khoiTaoDangKyThongBao({
           return;
         }
 
+        await navigator.serviceWorker.register("/dich-vu-nen.js", { scope: "/" });
         const reg = await navigator.serviceWorker.ready;
-        let sub = await reg.pushManager.getSubscription();
-        if (!sub) {
-          sub = await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64SangUint8Array(cauHinh.vapid_public_key),
-          });
-        }
+        const appKey = urlBase64SangUint8Array(cauHinh.vapid_public_key);
+        const sub = await dangKyPushCoTuPhucHoi(reg, appKey);
         await dongBoSubscriptionLenServer(sub);
         capNhatTrangThaiNut(true);
         hienThongBao("Đã bật thông báo cho thiết bị này.");
       } catch (loi) {
-        hienThongBao(`Không thể bật thông báo: ${loi.message}`);
+        hienThongBao(giaiThichLoiDangKyPush(loi));
       }
     });
   }
@@ -131,6 +172,9 @@ export function khoiTaoDangKyThongBao({
   if (nutThuGui) {
     nutThuGui.addEventListener("click", async () => {
       nutThuGui.disabled = true;
+      if (typeof khiThuChuong === "function") {
+        khiThuChuong();
+      }
       try {
         const ketQua = await guiThongBaoThuNghiem();
         hienThongBao(ketQua.thong_bao || "Đã gửi thông báo thử nghiệm.");
@@ -142,41 +186,47 @@ export function khoiTaoDangKyThongBao({
     });
   }
 
-  function batDauQuetCucBo() {
-    const laMayCucBo =
-      window.location.hostname === "127.0.0.1" ||
-      window.location.hostname === "localhost";
-    if (!laMayCucBo || boDemQuetCucBo !== null) return;
-
-    const chayQuet = async () => {
-      try {
-        const ketQua = await quetNhacNhoCucBo();
+  async function kiemTraDenHanNgay() {
+    try {
+      const ketQua = await kiemTraNhacNhoDenHan();
+      if (ketQua && ketQua.so_nhac_nho_den_han > 0) {
         if (
-          ketQua &&
-          ketQua.so_nhac_nho_den_han > 0 &&
-          typeof khiCoCapNhatNhacNho === "function"
+          Array.isArray(ketQua.danh_sach_den_han) &&
+          ketQua.danh_sach_den_han.length > 0 &&
+          typeof khiCoNhacNhoDenHan === "function"
         ) {
+          khiCoNhacNhoDenHan(ketQua.danh_sach_den_han, { tuWebPush: false });
+        }
+        if (typeof khiCoCapNhatNhacNho === "function") {
           await khiCoCapNhatNhacNho();
         }
-      } catch (_) {
-        // Bỏ qua lỗi mạng tạm thời hoặc khi đang ở màn hình khóa PIN
       }
-    };
-
-    chayQuet();
-    boDemQuetCucBo = window.setInterval(chayQuet, 30_000);
+    } catch (_) {
+      // Bỏ qua lỗi mạng tạm thời hoặc khi đang ở màn hình khóa PIN
+    }
   }
 
-  function dungQuetCucBo() {
-    if (boDemQuetCucBo !== null) {
-      window.clearInterval(boDemQuetCucBo);
-      boDemQuetCucBo = null;
+  function batDauQuetNhacHen() {
+    if (boDemQuetNhacHen !== null) return;
+    kiemTraDenHanNgay();
+    boDemQuetNhacHen = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        kiemTraDenHanNgay();
+      }
+    }, 20_000);
+  }
+
+  function dungQuetNhacHen() {
+    if (boDemQuetNhacHen !== null) {
+      window.clearInterval(boDemQuetNhacHen);
+      boDemQuetNhacHen = null;
     }
   }
 
   return {
     kiemTraSubscriptionHienCo,
-    batDauQuetCucBo,
-    dungQuetCucBo,
+    batDauQuetNhacHen,
+    dungQuetNhacHen,
+    kiemTraDenHanNgay,
   };
 }

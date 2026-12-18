@@ -63,6 +63,14 @@
 
       <div class="flex flex-wrap items-center gap-1.5">
         <button
+          id="nut-chuong-bao"
+          type="button"
+          title="Bật hoặc thử chuông nhắc hẹn"
+          class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 active:scale-[0.98]"
+        >
+          <span>Chuông</span>
+        </button>
+        <button
           id="nut-dong-bo"
           type="button"
           aria-label="Làm mới"
@@ -291,6 +299,55 @@
         <span>Thói quen</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Hộp thoại nhắc hẹn có chuông reo kiểu Messenger -->
+  <div
+    id="hop-thoai-nhac-hen"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+    role="alertdialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-sm rounded-3xl border border-chu_dao-100 bg-white p-6 text-center shadow-2xl">
+      <div class="relative mx-auto mb-4 flex h-20 w-20 items-center justify-center">
+        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-chu_dao-400 opacity-35"></span>
+        <img
+          src="/bieu_tuong/icon-192.png"
+          alt="Vợ yêu đang nhắc"
+          class="relative h-16 w-16 rounded-2xl shadow-md"
+        />
+      </div>
+
+      <p class="text-xs font-bold uppercase tracking-wider text-chu_dao-600">
+        Vợ yêu đang nhắc anh
+      </p>
+      <h2 id="noi-dung-chuong-nhac" class="mt-2 text-lg font-bold text-slate-900"></h2>
+      <p id="gio-chuong-nhac" class="mt-1 text-xs text-slate-500"></p>
+
+      <div class="mt-5 grid grid-cols-2 gap-2.5">
+        <button
+          id="nut-chuong-da-xong"
+          type="button"
+          class="rounded-2xl bg-emerald-600 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+        >
+          Đã xong
+        </button>
+        <button
+          id="nut-chuong-hoan"
+          type="button"
+          class="rounded-2xl bg-chu_dao-600 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-chu_dao-700"
+        >
+          Hoãn 15 phút
+        </button>
+      </div>
+      <button
+        id="nut-tat-chuong"
+        type="button"
+        class="mt-2.5 w-full rounded-2xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+      >
+        Tắt chuông
+      </button>
+    </div>
   </div>
 
   <!-- Màn hình khóa PIN cá nhân (hiển thị khi MA_PIN_CA_NHAN được bật) -->

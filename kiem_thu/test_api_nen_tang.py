@@ -334,12 +334,14 @@ def test_sinh_khoa_vapid_va_gui_push_xoa_410(kho_tam: KhoTamCucBo):
     )
 
     da_nhan: list[str] = []
+    headers_gui: list[dict] = []
 
     def fake_webpush(subscription_info, data, **kwargs):
         endpoint = subscription_info["endpoint"]
         if endpoint.endswith("/het-han"):
             resp_410 = SimpleNamespace(status_code=410, reason="Gone", text="Gone")
             raise WebPushException("Gone", response=resp_410)
+        headers_gui.append(kwargs.get("headers") or {})
         da_nhan.append(endpoint)
 
     kq = gui_thong_bao.gui_web_push_hang_loat(
@@ -354,6 +356,7 @@ def test_sinh_khoa_vapid_va_gui_push_xoa_410(kho_tam: KhoTamCucBo):
     assert kq["da_gui"] == 1
     assert kq["da_xoa_het_han"] == 1
     assert da_nhan == ["https://push.example.com/hop-le"]
+    assert headers_gui == [{"Urgency": "high"}]
     assert len(kho_tam.lay_thiet_bi_thong_bao()) == 1
 
 
@@ -408,10 +411,16 @@ def test_quet_nhac_nho_lap_va_tong_ket_ngay(
     assert kho_tam.lay_nhac_nho_theo_ma(nn["ma"])["trang_thai"] == "da_gui"
     assert len(kho_tam.lay_nhac_nho(trang_thai="cho_nhac")) == 1
 
-    # Endpoint quét cục bộ phải bị chặn 403 khi VERCEL=1
+    # Endpoint quét cục bộ phải bị chặn 403 khi VERCEL=1, nhưng /api/nhac-nho/kiem-tra-den-han vẫn hoạt động cho app đang mở
     monkeypatch.setenv("VERCEL", "1")
     cau_hinh.lay_cai_dat.cache_clear()
     assert client.post("/api/thong-bao/quet-cuc-bo").status_code == 403
+
+    kho_tam.tao_nhac_nho("Chuông Messenger", qua_han, "khong")
+    res_fg = client.post("/api/nhac-nho/kiem-tra-den-han")
+    assert res_fg.status_code == 200
+    assert res_fg.json()["so_nhac_nho_den_han"] == 1
+    assert res_fg.json()["danh_sach_den_han"][0]["cong_viec"] == "Chuông Messenger"
 
     # Kiểm tra tổng kết ngày lưu vào tin_nhan và đẩy push
     monkeypatch.setenv("VERCEL", "0")

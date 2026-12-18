@@ -1,4 +1,4 @@
-/* Service Worker cho PWA Vợ yêu: xử lý Push Notification & nút thao tác nhanh */
+/* Service Worker cho PWA Vợ yêu: xử lý Push Notification, rung & nút thao tác nhanh */
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -33,12 +33,17 @@ self.addEventListener("push", (event) => {
     }
   }
 
+  const coMaNhac = Boolean(duLieu.ma_nhac_nho);
   const tuyChon = {
     body: duLieu.noi_dung,
     icon: "/bieu_tuong/icon-192.png",
     badge: "/bieu_tuong/icon-192.png",
+    vibrate: [450, 150, 450, 150, 650],
+    renotify: true,
+    requireInteraction: coMaNhac,
+    tag: coMaNhac ? `vo-yeu-nhac-${duLieu.ma_nhac_nho}` : "vo-yeu-thong-bao",
     data: { url: duLieu.url || "/", ma_nhac_nho: duLieu.ma_nhac_nho || null },
-    actions: duLieu.ma_nhac_nho
+    actions: coMaNhac
       ? [
           { action: "da_xong", title: "Đã xong" },
           { action: "hoan", title: "Hoãn 15 phút" },
@@ -46,10 +51,24 @@ self.addEventListener("push", (event) => {
       : [],
   };
 
+  const tacVuCuaSo = [thongBaoCacCuaSo({ loai: "cap_nhat_du_lieu" })];
+  if (coMaNhac) {
+    tacVuCuaSo.push(
+      thongBaoCacCuaSo({
+        loai: "co_nhac_nho_den_han",
+        nhac_nho: {
+          ma: duLieu.ma_nhac_nho,
+          cong_viec: duLieu.noi_dung,
+          tieu_de: duLieu.tieu_de,
+        },
+      })
+    );
+  }
+
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(duLieu.tieu_de, tuyChon),
-      thongBaoCacCuaSo({ loai: "cap_nhat_du_lieu" }),
+      ...tacVuCuaSo,
     ])
   );
 });

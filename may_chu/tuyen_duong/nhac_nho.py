@@ -6,7 +6,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from may_chu.bao_mat import yeu_cau_xac_thuc
-from may_chu.cau_hinh import chuan_hoa_gio_vn, gio_hien_tai_vn
+from may_chu.cau_hinh import chuan_hoa_gio_vn, gio_hien_tai_vn, lay_cai_dat
+from may_chu.dich_vu.lap_lich import thuc_hien_quet_nhac_nho
 from may_chu.ket_noi_csdl import KhoDuLieu, lay_kho_du_lieu
 from may_chu.luoc_do import (
     NhacNhoCapNhat,
@@ -51,6 +52,12 @@ def tao_nhac_nho_moi(
         thoi_gian_nhac=du_lieu.thoi_gian_nhac,
         quy_tac_lap=du_lieu.quy_tac_lap,
     )
+
+
+@router.post("/kiem-tra-den-han")
+def kiem_tra_nhac_nho_den_han(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
+    """Kiểm tra nhắc nhở đến hạn khi người dùng đang mở ứng dụng (chạy trên cả local & Vercel)."""
+    return thuc_hien_quet_nhac_nho(kho=kho, cai_dat=lay_cai_dat())
 
 
 @router.patch("/{ma}", response_model=NhacNhoPhanHoi)

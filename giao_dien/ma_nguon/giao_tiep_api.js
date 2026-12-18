@@ -129,3 +129,9 @@ export function quetNhacNhoCucBo() {
     method: "POST",
   });
 }
+
+export function kiemTraNhacNhoDenHan() {
+  return goiApi("/api/nhac-nho/kiem-tra-den-han", {
+    method: "POST",
+  });
+}

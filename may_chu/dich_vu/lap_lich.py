@@ -66,11 +66,19 @@ def thuc_hien_quet_nhac_nho(
     so_lich_lap_moi = 0
     tong_push_thanh_cong = 0
     tong_xoa_het_han = 0
+    danh_sach_den_han: list[dict[str, Any]] = []
 
     for nn in den_han:
         # Chuyển sang 'da_gui' trước để tránh trùng lặp nếu hai phiên quét chạy sát nhau
         kho.cap_nhat_nhac_nho(ma=nn["ma"], trang_thai="da_gui")
         so_nhac_da_xu_ly += 1
+        danh_sach_den_han.append(
+            {
+                "ma": nn["ma"],
+                "cong_viec": nn["cong_viec"],
+                "thoi_gian_nhac": chuan_hoa_gio_vn(nn["thoi_gian_nhac"]).isoformat(),
+            }
+        )
 
         if nn["quy_tac_lap"] != "khong":
             thoi_gian_moi = tinh_thoi_gian_lap_ke_tiep(
@@ -107,6 +115,7 @@ def thuc_hien_quet_nhac_nho(
         "so_lich_lap_tao_moi": so_lich_lap_moi,
         "tong_push_da_gui": tong_push_thanh_cong,
         "da_xoa_thiet_bi_het_han": tong_xoa_het_han,
+        "danh_sach_den_han": danh_sach_den_han,
     }
 
 

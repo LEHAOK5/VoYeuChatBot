@@ -1,5 +1,14 @@
 /* Bộ điều phối chính của PWA Vợ yêu: chuyển tab, tải dữ liệu & thao tác nhắc nhở/thói quen */
 
+import {
+  batDauReoChuong,
+  dangBatAmThanh,
+  datBatAmThanh,
+  dungReoChuong,
+  khoiTaoMoKhoaAmThanh,
+  phatTiengTing,
+  rungDienThoai,
+} from "./chuong_bao.js";
 import { khoiTaoDangKyThongBao } from "./dang_ky_thong_bao.js";
 import {
   capNhatNhacNho,
@@ -169,6 +178,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         nutHoan.addEventListener("click", async () => {
           try {
             await capNhatNhacNho(nn.ma, "hoan", 15);
+            danhSachDaBao.delete(nn.ma);
             await taiNhacNho();
           } catch (e) {
             hienThongBao(e.message);
@@ -310,7 +320,141 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  // Khởi tạo khung chat, Web Push & khóa PIN
+  // Khởi tạo âm thanh chuông nhắc, khung chat, Web Push & khóa PIN
+  khoiTaoMoKhoaAmThanh();
+
+  const hopThoaiNhacHen = document.getElementById("hop-thoai-nhac-hen");
+  const noiDungChuongNhac = document.getElementById("noi-dung-chuong-nhac");
+  const gioChuongNhac = document.getElementById("gio-chuong-nhac");
+  const nutChuongDaXong = document.getElementById("nut-chuong-da-xong");
+  const nutChuongHoan = document.getElementById("nut-chuong-hoan");
+  const nutTatChuong = document.getElementById("nut-tat-chuong");
+  const nutChuongBao = document.getElementById("nut-chuong-bao");
+
+  let maNhacDangReo = null;
+  const danhSachDaBao = new Set();
+
+  function capNhatNutChuong() {
+    if (!nutChuongBao) return;
+    const bat = dangBatAmThanh();
+    const nhan = nutChuongBao.querySelector("span");
+    if (nhan) nhan.textContent = bat ? "Chuông" : "Tắt tiếng";
+    nutChuongBao.className = bat
+      ? "inline-flex items-center gap-1 rounded-xl border border-chu_dao-200 bg-chu_dao-50 px-2.5 py-1.5 text-xs font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100 active:scale-[0.98]"
+      : "inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-200 active:scale-[0.98]";
+  }
+
+  capNhatNutChuong();
+
+  if (nutChuongBao) {
+    nutChuongBao.addEventListener("click", () => {
+      const trangThaiMoi = !dangBatAmThanh();
+      datBatAmThanh(trangThaiMoi);
+      capNhatNutChuong();
+      if (trangThaiMoi) {
+        phatTiengTing();
+        rungDienThoai();
+        hienThongBao("Đã bật chuông reo nhắc hẹn kiểu Messenger.");
+      } else {
+        dungReoChuong();
+        hienThongBao("Đã tắt âm thanh chuông nhắc hẹn.");
+      }
+    });
+  }
+
+  function dongHopThoaiNhacHen() {
+    dungReoChuong();
+    maNhacDangReo = null;
+    if (hopThoaiNhacHen) {
+      hopThoaiNhacHen.classList.add("hidden");
+      hopThoaiNhacHen.classList.remove("flex");
+    }
+  }
+
+  async function hienThongBaoCucBoNeuCoQuyen(nn) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    if (!("serviceWorker" in navigator)) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification("Vợ yêu nhắc anh", {
+        body: nn.cong_viec,
+        icon: "/bieu_tuong/icon-192.png",
+        badge: "/bieu_tuong/icon-192.png",
+        vibrate: [450, 150, 450, 150, 650],
+        renotify: true,
+        requireInteraction: true,
+        tag: `vo-yeu-nhac-${nn.ma}`,
+        data: { url: "/", ma_nhac_nho: nn.ma },
+        actions: [
+          { action: "da_xong", title: "Đã xong" },
+          { action: "hoan", title: "Hoãn 15 phút" },
+        ],
+      });
+    } catch (_) {
+      // Bỏ qua nếu trình duyệt chặn hiển thị
+    }
+  }
+
+  function xuLyNhacNhoDenHan(danhSach, { tuWebPush = false } = {}) {
+    if (!Array.isArray(danhSach) || danhSach.length === 0) return;
+    const nn = danhSach[0];
+    if (!nn || !nn.ma) return;
+    if (maNhacDangReo === nn.ma || danhSachDaBao.has(nn.ma)) return;
+
+    danhSachDaBao.add(nn.ma);
+    maNhacDangReo = nn.ma;
+
+    if (noiDungChuongNhac) noiDungChuongNhac.textContent = nn.cong_viec;
+    if (gioChuongNhac) {
+      gioChuongNhac.textContent = nn.thoi_gian_nhac
+        ? `Lịch hẹn lúc ${dinhDangNgayGioVN(nn.thoi_gian_nhac)}`
+        : "Đến giờ rồi anh yêu ơi!";
+    }
+    if (hopThoaiNhacHen) {
+      hopThoaiNhacHen.classList.remove("hidden");
+      hopThoaiNhacHen.classList.add("flex");
+    }
+
+    batDauReoChuong(45);
+    if (!tuWebPush) {
+      hienThongBaoCucBoNeuCoQuyen(nn);
+    }
+  }
+
+  if (nutTatChuong) {
+    nutTatChuong.addEventListener("click", dongHopThoaiNhacHen);
+  }
+
+  if (nutChuongDaXong) {
+    nutChuongDaXong.addEventListener("click", async () => {
+      const ma = maNhacDangReo;
+      dongHopThoaiNhacHen();
+      if (!ma) return;
+      try {
+        await capNhatNhacNho(ma, "da_xong");
+        await taiNhacNho();
+      } catch (loi) {
+        hienThongBao(loi.message);
+      }
+    });
+  }
+
+  if (nutChuongHoan) {
+    nutChuongHoan.addEventListener("click", async () => {
+      const ma = maNhacDangReo;
+      dongHopThoaiNhacHen();
+      if (!ma) return;
+      try {
+        await capNhatNhacNho(ma, "hoan", 15);
+        danhSachDaBao.delete(ma);
+        await taiNhacNho();
+        hienThongBao("Đã hoãn nhắc nhở thêm 15 phút.");
+      } catch (loi) {
+        hienThongBao(loi.message);
+      }
+    });
+  }
+
   const khungChat = khoiTaoKhungChat({
     khiCoCapNhatDuLieu: async () => {
       await Promise.all([taiNhacNho(), taiThoiQuen()]);
@@ -323,6 +467,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     khiCoCapNhatNhacNho: taiNhacNho,
     khiCoCapNhatDuLieu: async () => {
       await Promise.all([khungChat.taiLichSu(), taiNhacNho(), taiThoiQuen()]);
+    },
+    khiCoNhacNhoDenHan: xuLyNhacNhoDenHan,
+    khiThuChuong: () => {
+      phatTiengTing();
+      rungDienThoai();
     },
   });
 
@@ -398,12 +547,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && manHinhKhoa.classList.contains("hidden")) {
       dongBoDuLieu(false);
+      quanLyThongBao.kiemTraDenHanNgay();
     }
   });
 
   window.addEventListener("focus", () => {
     if (manHinhKhoa.classList.contains("hidden")) {
       dongBoDuLieu(false);
+      quanLyThongBao.kiemTraDenHanNgay();
     }
   });
 
@@ -412,8 +563,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function hienManHinhKhoa() {
-    quanLyThongBao.dungQuetCucBo();
+    quanLyThongBao.dungQuetNhacHen();
     dungDongBoTuDong();
+    dongHopThoaiNhacHen();
     manHinhKhoa.classList.remove("hidden");
     manHinhKhoa.classList.add("flex");
     inputMaPin.value = "";
@@ -428,13 +580,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function taiDuLieuKhoiDau() {
-    const sucKhoe = await kiemTraSucKhoe();
+    await kiemTraSucKhoe();
     await dongBoDuLieu(false);
     await quanLyThongBao.kiemTraSubscriptionHienCo();
     batDauDongBoTuDong();
-    if (sucKhoe.la_cuc_bo) {
-      quanLyThongBao.batDauQuetCucBo();
-    }
+    quanLyThongBao.batDauQuetNhacHen();
   }
 
   window.addEventListener("vo-yeu-yeu-cau-dang-nhap", hienManHinhKhoa);

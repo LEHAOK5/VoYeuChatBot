@@ -105,6 +105,7 @@ def gui_web_push_hang_loat(
                 vapid_private_key=private_key,
                 # Tạo dict mới cho mỗi thiết bị vì pywebpush tự ghi thêm "aud" vào vapid_claims
                 vapid_claims={"sub": sub_claim},
+                headers={"Urgency": "high"},
                 ttl=3600,
                 timeout=10,
             )
