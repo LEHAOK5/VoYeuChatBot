@@ -4,17 +4,17 @@
 
 ## Tính năng đã hoàn thiện (đủ 4 giai đoạn)
 
-- **Giai đoạn 1 — Nền tảng & Giao diện PWA**: Thiết kế mobile-first 5 tab (**Trò chuyện**, **Nhắc nhở**, **Thói quen**, **Kế hoạch**, **Thống kê**) với màu chủ đạo `#1A1AFF`, đồng bộ 6 bảng Supabase tiếng Việt không dấu.
-- **Giai đoạn 2 — Trí tuệ nhân tạo Gemini (Function Calling)**: Hiểu tiếng Việt tự nhiên theo múi giờ `Asia/Ho_Chi_Minh` (`UTC+7`), tự tạo/xem/hoàn thành nhắc nhở, kế hoạch cá nhân và check-in thói quen (`chuoi_hien_tai`, `chuoi_ky_luc`).
+- **Giai đoạn 1 — Nền tảng & Giao diện PWA**: Thiết kế mobile-first 5 tab (**Trò chuyện**, **Nhắc nhở**, **Thói quen**, **Kế hoạch**, **Thống kê**) với màu chủ đạo `#1A1AFF`, đồng bộ 7 bảng Supabase tiếng Việt không dấu.
+- **Giai đoạn 2 — Trí tuệ nhân tạo Gemini (Function Calling)**: Hiểu tiếng Việt tự nhiên theo múi giờ `Asia/Ho_Chi_Minh` (`UTC+7`), tự tạo/xem/hoàn thành nhắc nhở, kế hoạch cá nhân, check-in thói quen (`chuoi_hien_tai`, `chuoi_ky_luc`) và tra cứu thời tiết qua `xem_thoi_tiet`.
 - **Giai đoạn 3 — Web Push VAPID độc lập**: Đăng ký thiết bị (`PushSubscription`), đẩy thông báo qua `pywebpush`, nút thao tác nhanh `[Đã xong]` / `[Hoãn 15 phút]` trên Service Worker và tự xóa thiết bị hết hạn (`404`/`410`).
 - **Giai đoạn 4 — Lập lịch tự động & Bảo mật PIN**: Quét nhắc nhở đến hạn (hỗ trợ lặp hằng ngày/tuần/tháng), tổng kết cuối ngày 22:00 bằng AI lưu vào hội thoại & đẩy thông báo, và khóa PIN cá nhân bằng JWT HttpOnly Cookie (`MA_PIN_CA_NHAN`).
-- **Tính năng mở rộng đã tích hợp**: Ra lệnh bằng giọng nói tiếng Việt (Web Speech API), gửi ảnh qua **Gemini Vision** tạo hàng loạt lịch nhắc, **Action Cards** sửa giờ / hủy ngay trong khung chat, **Dark Mode** (`#0F172A`), bảng **Cài đặt (`⚙️`)** chọn âm thanh chuông, tab **Thống kê** vẽ biểu đồ tiến độ thói quen bằng Chart.js, **Kế hoạch cá nhân** (Ngày / Tuần / Tháng) và **Smart Nudge 21:00 VN** nhắc khéo thói quen chưa check-in.
+- **Tính năng mở rộng đã tích hợp**: Ra lệnh bằng giọng nói tiếng Việt (Web Speech API), gửi ảnh qua **Gemini Vision** tạo hàng loạt lịch nhắc, **Action Cards** & nút **`Sửa giờ`** trực tiếp ngay trong danh sách nhắc nhở, **Dark Mode** (`#0F172A`), bảng **Cài đặt (`⚙️`)** chọn âm thanh chuông & vị trí GPS, tab **Thống kê** vẽ biểu đồ tiến độ thói quen bằng Chart.js, **Kế hoạch cá nhân** (Ngày / Tuần / Tháng), **Smart Nudge 21:00 VN**, và **AI Thời tiết chủ động** (Open-Meteo gửi dự báo cả ngày vào chat lúc 06:00 sáng & nhắc khéo khi trời sắp mưa).
 
 ## Cấu trúc thư mục
 
 ```text
 BotChatAi/
-├── vercel.json                      # Điều hướng /api/* -> api/index.py, region sin1, Cron 21:00 & 22:00 VN
+├── vercel.json                      # Điều hướng /api/* -> api/index.py, region sin1, Cron 06:00, 16:30, 21:00, 22:00 VN
 ├── requirements.txt                 # Thư viện Python cho Vercel & máy cục bộ
 ├── .python-version                  # Cố định Python 3.12
 ├── .env.example                     # Mẫu biến môi trường
@@ -22,7 +22,7 @@ BotChatAi/
 │   ├── tao_icon_badge.py            # Sinh badge thông báo Android nền trong suốt từ icon gốc
 │   └── tao_khoa_vapid.py            # Tiện ích sinh VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET
 ├── csdl/
-│   └── khoi_tao_supabase.sql        # Lệnh SQL tạo 6 bảng tiếng Việt trên Supabase
+│   └── khoi_tao_supabase.sql        # Lệnh SQL tạo 7 bảng tiếng Việt trên Supabase
 ├── api/
 │   └── index.py                     # Entrypoint Serverless duy nhất cho Vercel
 ├── may_chu/                         # Toàn bộ mã nguồn Backend FastAPI
@@ -31,15 +31,15 @@ BotChatAi/
 │   ├── ket_noi_csdl.py              # Kết nối Supabase (PostgreSQL / supabase-py)
 │   ├── luoc_do.py                   # Lược đồ dữ liệu Pydantic
 │   ├── ung_dung.py                  # Khởi tạo FastAPI, gắn router & static cục bộ
-│   ├── dich_vu/                     # xu_ly_ai.py, ke_hoach_helper.py, gui_thong_bao.py, lap_lich.py, ...
-│   └── tuyen_duong/                 # tro_chuyen, nhac_nho, thoi_quen, ke_hoach, thong_bao, lich_tu_dong, xac_thuc
+│   ├── dich_vu/                     # xu_ly_ai.py, thoi_tiet.py, ke_hoach_helper.py, gui_thong_bao.py, lap_lich.py
+│   └── tuyen_duong/                 # tro_chuyen, nhac_nho, thoi_quen, ke_hoach, thoi_tiet, thong_bao, lich_tu_dong, xac_thuc
 ├── giao_dien/                       # Toàn bộ Frontend PWA (phục vụ tại /)
 │   ├── index.html                   # Khung chat, 5 tab & màn hình khóa PIN
 │   ├── manifest.json                # Khai báo PWA tên "Vợ yêu"
 │   ├── dich-vu-nen.js               # Service Worker cho PWA & Web Push
 │   ├── bieu_tuong/                  # Biểu tượng PWA (192x192, 512x512 & badge-96.png cho Android)
 │   ├── kieu_dang/tuy_chinh.css      # CSS tùy chỉnh bổ sung cho Tailwind
-│   └── ma_nguon/                    # JavaScript thuần ES6+
+│   └── ma_nguon/                    # JavaScript thuần ES6+ (bao gồm thoi_tiet_ui.js)
 └── kiem_thu/                        # Bộ kiểm thử tự động FastAPI
 ```
 
@@ -74,7 +74,11 @@ BotChatAi/
    - `MA_PIN_CA_NHAN` (nên đặt mật khẩu/PIN riêng trước khi public)
 3. Trên **cron-job.org**, tạo lịch gọi mỗi **1 phút** tới:
    `https://<ten-mien-vercel>/api/lich-tu-dong/quet-nhac-nho?key=<CRON_SECRET>`
-4. **Vercel Cron** trong `vercel.json` tự động gọi `/api/lich-tu-dong/tong-ket-ngay` lúc `0 15 * * *` (22:00 giờ Việt Nam, gửi kèm `Authorization: Bearer <CRON_SECRET>`).
+4. **Vercel Cron** trong `vercel.json` tự động gọi:
+   - `/api/lich-tu-dong/thoi-tiet-sang` lúc `0 23 * * *` (06:00 VN hằng ngày)
+   - `/api/lich-tu-dong/kiem-tra-sap-mua` lúc `30 9 * * *` (16:30 VN giờ tan tầm)
+   - `/api/lich-tu-dong/nhac-thoi-quen` lúc `0 14 * * *` (21:00 VN hằng ngày)
+   - `/api/lich-tu-dong/tong-ket-ngay` lúc `0 15 * * *` (22:00 VN hằng ngày)
 
 ## Kiểm thử tự động
 

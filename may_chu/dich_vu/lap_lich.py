@@ -12,6 +12,12 @@ from may_chu.cau_hinh import (
 )
 from may_chu.dich_vu.gui_thong_bao import gui_web_push_hang_loat
 from may_chu.dich_vu.ke_hoach_helper import chuan_hoa_ngay_muc_tieu
+from may_chu.dich_vu.thoi_tiet import (
+    lay_du_lieu_thoi_tiet,
+    phan_tich_du_bao_ca_ngay,
+    phan_tich_sap_mua,
+    tao_ban_tin_thoi_tiet_sang,
+)
 from may_chu.dich_vu.xu_ly_ai import tao_tong_ket_cuoi_ngay_ai
 from may_chu.ket_noi_csdl import KhoDuLieu
 
@@ -275,5 +281,140 @@ def thuc_hien_nhac_thoi_quen_chua_xong(
         "ma_tin_nhan": tin_nhan["ma"],
         "so_thoi_quen_chua_xong": len(chua_xong_sap_xep),
         "noi_dung": noi_dung,
+        "ket_qua_push": ket_qua_push,
+    }
+
+
+def _luu_tin_va_push_chu_dong(
+    kho: KhoDuLieu,
+    cai_dat: CaiDatHeThong,
+    tieu_de_push: str,
+    noi_dung_chat: str,
+    du_lieu_kem: list[dict[str, Any]],
+    url: str = "/?tab=tro-chuyen",
+    webpush_fn: Optional[Callable[..., Any]] = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    tin_nhan = kho.luu_tin_nhan("tro_ly", noi_dung_chat, du_lieu_kem=du_lieu_kem)
+    tom_tat = noi_dung_chat if len(noi_dung_chat) <= 180 else noi_dung_chat[:177] + "..."
+    ket_qua_push = gui_web_push_hang_loat(
+        kho=kho,
+        tieu_de=tieu_de_push,
+        noi_dung=tom_tat,
+        public_key=cai_dat.vapid_public_key,
+        private_key=cai_dat.vapid_private_key,
+        email=cai_dat.vapid_email,
+        ma_nhac_nho=None,
+        url=url,
+        webpush_fn=webpush_fn,
+    )
+    return tin_nhan, ket_qua_push
+
+
+def thuc_hien_nhac_thoi_tiet_sang(
+    kho: KhoDuLieu,
+    cai_dat: CaiDatHeThong,
+    webpush_fn: Optional[Callable[..., Any]] = None,
+    http_get: Optional[Callable[..., Any]] = None,
+) -> dict[str, Any]:
+    """Lúc 06:00 sáng mỗi ngày: lấy dự báo cả ngày tại vị trí người dùng, gửi khung chat & đẩy Web Push."""
+    vi_tri = kho.lay_cai_dat_vi_tri()
+    if not vi_tri.get("bat_nhac_thoi_tiet", True):
+        return {"trang_thai": "bo_qua", "ly_do": "da_tat_nhac_thoi_tiet"}
+
+    hien_tai = gio_hien_tai_vn()
+    hom_nay_iso = hien_tai.date().isoformat()
+    gan_nhat = kho.lay_du_lieu_kem_gan_nhat("thoi_tiet_sang")
+    if gan_nhat and gan_nhat.get("ngay") == hom_nay_iso:
+        return {"trang_thai": "bo_qua", "ly_do": "da_gui_hom_nay", "ngay": hom_nay_iso}
+
+    du_lieu = lay_du_lieu_thoi_tiet(
+        vi_do=vi_tri["vi_do"],
+        kinh_do=vi_tri["kinh_do"],
+        so_ngay=1,
+        http_get=http_get,
+    )
+    phan_tich = phan_tich_du_bao_ca_ngay(du_lieu, moc_hien_tai=hien_tai)
+    tieu_de_push, noi_dung_chat = tao_ban_tin_thoi_tiet_sang(vi_tri["ten_vi_tri"], phan_tich)
+
+    tin_nhan, ket_qua_push = _luu_tin_va_push_chu_dong(
+        kho=kho,
+        cai_dat=cai_dat,
+        tieu_de_push=tieu_de_push,
+        noi_dung_chat=noi_dung_chat,
+        du_lieu_kem=[
+            {
+                "loai": "thoi_tiet_sang",
+                "ngay": hom_nay_iso,
+                "ten_vi_tri": vi_tri["ten_vi_tri"],
+                "chieu_nay_co_mua": phan_tich["chieu_nay_co_mua"],
+            }
+        ],
+        url="/?tab=tro-chuyen",
+        webpush_fn=webpush_fn,
+    )
+    return {
+        "trang_thai": "da_gui",
+        "ngay": hom_nay_iso,
+        "ma_tin_nhan": tin_nhan["ma"],
+        "noi_dung": noi_dung_chat,
+        "phan_tich": phan_tich,
+        "ket_qua_push": ket_qua_push,
+    }
+
+
+def thuc_hien_kiem_tra_sap_mua(
+    kho: KhoDuLieu,
+    cai_dat: CaiDatHeThong,
+    webpush_fn: Optional[Callable[..., Any]] = None,
+    http_get: Optional[Callable[..., Any]] = None,
+) -> dict[str, Any]:
+    """Kiểm tra dự báo 1–3 giờ tới; nếu trời sắp mưa thì nhắc khéo (tối đa 1 lần mỗi 4 tiếng)."""
+    vi_tri = kho.lay_cai_dat_vi_tri()
+    if not vi_tri.get("bat_nhac_thoi_tiet", True):
+        return {"trang_thai": "bo_qua", "ly_do": "da_tat_nhac_thoi_tiet"}
+
+    hien_tai = gio_hien_tai_vn()
+    gan_nhat = kho.lay_du_lieu_kem_gan_nhat("canh_bao_sap_mua")
+    if gan_nhat and gan_nhat.get("thoi_gian_tao") is not None:
+        moc_cu = chuan_hoa_gio_vn(gan_nhat["thoi_gian_tao"])
+        if hien_tai - moc_cu < timedelta(hours=4):
+            return {"trang_thai": "bo_qua", "ly_do": "moi_canh_bao_gan_day"}
+
+    du_lieu = lay_du_lieu_thoi_tiet(
+        vi_do=vi_tri["vi_do"],
+        kinh_do=vi_tri["kinh_do"],
+        so_ngay=2,
+        http_get=http_get,
+    )
+    sap_mua = phan_tich_sap_mua(du_lieu, moc_hien_tai=hien_tai, so_gio_toi=3)
+    if not sap_mua.get("sap_mua"):
+        return {"trang_thai": "bo_qua", "ly_do": "troi_khong_mua", "chi_tiet": sap_mua}
+
+    gio_bat_dau = sap_mua.get("gio_bat_dau") or "sắp tới"
+    xs = sap_mua.get("xac_suat_cao_nhat") or 0
+    noi_dung_chat = (
+        f"Anh ơi, tầm {gio_bat_dau} ở {vi_tri['ten_vi_tri']} trời sắp có mưa (~{xs}%) đó! "
+        "Nếu đang chuẩn bị ra ngoài hoặc có phơi đồ thì anh nhớ mang áo mưa / thu vào nha ☔❤️"
+    )
+    tin_nhan, ket_qua_push = _luu_tin_va_push_chu_dong(
+        kho=kho,
+        cai_dat=cai_dat,
+        tieu_de_push=f"Trời sắp mưa lúc {gio_bat_dau}",
+        noi_dung_chat=noi_dung_chat,
+        du_lieu_kem=[
+            {
+                "loai": "canh_bao_sap_mua",
+                "gio": gio_bat_dau,
+                "ten_vi_tri": vi_tri["ten_vi_tri"],
+            }
+        ],
+        url="/?tab=tro-chuyen",
+        webpush_fn=webpush_fn,
+    )
+    return {
+        "trang_thai": "da_nhac",
+        "ma_tin_nhan": tin_nhan["ma"],
+        "gio_bat_dau": gio_bat_dau,
+        "noi_dung": noi_dung_chat,
         "ket_qua_push": ket_qua_push,
     }

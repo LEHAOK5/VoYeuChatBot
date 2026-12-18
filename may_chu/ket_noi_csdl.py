@@ -21,6 +21,26 @@ _TRUONG_CAP_NHAT_KE_HOACH = frozenset(
 )
 
 
+def _vi_tri_mac_dinh() -> dict[str, Any]:
+    return {
+        "vi_do": 10.8231,
+        "kinh_do": 106.6297,
+        "ten_vi_tri": "TP. Hồ Chí Minh",
+        "bat_nhac_thoi_tiet": True,
+        "thoi_gian_cap_nhat": gio_hien_tai_vn(),
+    }
+
+
+def _chuan_hoa_vi_tri(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "vi_do": float(row["vi_do"]),
+        "kinh_do": float(row["kinh_do"]),
+        "ten_vi_tri": str(row["ten_vi_tri"]),
+        "bat_nhac_thoi_tiet": bool(row.get("bat_nhac_thoi_tiet", True)),
+        "thoi_gian_cap_nhat": _chuyen_thoi_gian(row["thoi_gian_cap_nhat"]),
+    }
+
+
 def _chuyen_ngay(gia_tri: Any) -> date:
     if isinstance(gia_tri, datetime):
         return gia_tri.date()
@@ -122,6 +142,21 @@ class KhoDuLieu(ABC):
 
     @abstractmethod
     def da_gui_nhac_thoi_quen_hom_nay(self, ngay: date) -> bool: ...
+
+    @abstractmethod
+    def lay_du_lieu_kem_gan_nhat(self, loai_muc: str) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def lay_cai_dat_vi_tri(self) -> dict[str, Any]: ...
+
+    @abstractmethod
+    def cap_nhat_cai_dat_vi_tri(
+        self,
+        vi_do: float,
+        kinh_do: float,
+        ten_vi_tri: str,
+        bat_nhac_thoi_tiet: bool = True,
+    ) -> dict[str, Any]: ...
 
     @abstractmethod
     def xoa_nhac_nho(self, ma: int) -> bool: ...
@@ -805,6 +840,66 @@ class KhoPostgres(KhoDuLieu):
         return ket_qua
 
 
+    def lay_du_lieu_kem_gan_nhat(self, loai_muc: str) -> Optional[dict[str, Any]]:
+        mau = Json([{"loai": loai_muc}])
+        row = self._thuc_thi(
+            """
+            SELECT ma, du_lieu_kem, thoi_gian_tao
+            FROM public.tin_nhan
+            WHERE vai_tro = 'tro_ly' AND du_lieu_kem @> %s::jsonb
+            ORDER BY thoi_gian_tao DESC, ma DESC
+            LIMIT 1
+            """,
+            (mau,),
+            lay_mot=True,
+        )
+        if not row:
+            return None
+        for muc in row.get("du_lieu_kem") or []:
+            if isinstance(muc, dict) and muc.get("loai") == loai_muc:
+                kq = dict(muc)
+                kq["thoi_gian_tao"] = _chuyen_thoi_gian(row["thoi_gian_tao"])
+                return kq
+        return None
+
+    def lay_cai_dat_vi_tri(self) -> dict[str, Any]:
+        row = self._thuc_thi(
+            """
+            SELECT vi_do, kinh_do, ten_vi_tri, bat_nhac_thoi_tiet, thoi_gian_cap_nhat
+            FROM public.cai_dat_nguoi_dung
+            WHERE ma = 'mac_dinh'
+            """,
+            lay_mot=True,
+        )
+        return _chuan_hoa_vi_tri(row) if row else _vi_tri_mac_dinh()
+
+    def cap_nhat_cai_dat_vi_tri(
+        self,
+        vi_do: float,
+        kinh_do: float,
+        ten_vi_tri: str,
+        bat_nhac_thoi_tiet: bool = True,
+    ) -> dict[str, Any]:
+        row = self._thuc_thi(
+            """
+            INSERT INTO public.cai_dat_nguoi_dung
+                (ma, vi_do, kinh_do, ten_vi_tri, bat_nhac_thoi_tiet, thoi_gian_cap_nhat)
+            VALUES ('mac_dinh', %s, %s, %s, %s, NOW())
+            ON CONFLICT (ma) DO UPDATE SET
+                vi_do = EXCLUDED.vi_do,
+                kinh_do = EXCLUDED.kinh_do,
+                ten_vi_tri = EXCLUDED.ten_vi_tri,
+                bat_nhac_thoi_tiet = EXCLUDED.bat_nhac_thoi_tiet,
+                thoi_gian_cap_nhat = NOW()
+            RETURNING vi_do, kinh_do, ten_vi_tri, bat_nhac_thoi_tiet, thoi_gian_cap_nhat
+            """,
+            (vi_do, kinh_do, ten_vi_tri, bat_nhac_thoi_tiet),
+            lay_mot=True,
+        )
+        assert row is not None
+        return _chuan_hoa_vi_tri(row)
+
+
 class KhoSupabase(KhoDuLieu):
     """Truy vấn Supabase qua supabase-py (HTTPS API)."""
 
@@ -1176,6 +1271,61 @@ class KhoSupabase(KhoDuLieu):
             for r in (res.data or [])
         ]
 
+    def lay_du_lieu_kem_gan_nhat(self, loai_muc: str) -> Optional[dict[str, Any]]:
+        res = (
+            self._client.table("tin_nhan")
+            .select("ma, du_lieu_kem, thoi_gian_tao")
+            .eq("vai_tro", "tro_ly")
+            .contains("du_lieu_kem", [{"loai": loai_muc}])
+            .order("thoi_gian_tao", desc=True)
+            .order("ma", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if not res.data:
+            return None
+        row = res.data[0]
+        for muc in row.get("du_lieu_kem") or []:
+            if isinstance(muc, dict) and muc.get("loai") == loai_muc:
+                kq = dict(muc)
+                kq["thoi_gian_tao"] = _chuyen_thoi_gian(row["thoi_gian_tao"])
+                return kq
+        return None
+
+    def lay_cai_dat_vi_tri(self) -> dict[str, Any]:
+        res = (
+            self._client.table("cai_dat_nguoi_dung")
+            .select("vi_do, kinh_do, ten_vi_tri, bat_nhac_thoi_tiet, thoi_gian_cap_nhat")
+            .eq("ma", "mac_dinh")
+            .limit(1)
+            .execute()
+        )
+        return _chuan_hoa_vi_tri(res.data[0]) if res.data else _vi_tri_mac_dinh()
+
+    def cap_nhat_cai_dat_vi_tri(
+        self,
+        vi_do: float,
+        kinh_do: float,
+        ten_vi_tri: str,
+        bat_nhac_thoi_tiet: bool = True,
+    ) -> dict[str, Any]:
+        res = (
+            self._client.table("cai_dat_nguoi_dung")
+            .upsert(
+                {
+                    "ma": "mac_dinh",
+                    "vi_do": vi_do,
+                    "kinh_do": kinh_do,
+                    "ten_vi_tri": ten_vi_tri,
+                    "bat_nhac_thoi_tiet": bat_nhac_thoi_tiet,
+                    "thoi_gian_cap_nhat": gio_hien_tai_vn().isoformat(),
+                },
+                on_conflict="ma",
+            )
+            .execute()
+        )
+        return _chuan_hoa_vi_tri(res.data[0])
+
 
 class KhoTamCucBo(KhoDuLieu):
     """Kho lưu trữ tạm trong RAM dành riêng cho kiểm thử tự động và chạy thử khi chưa nối DB."""
@@ -1189,6 +1339,7 @@ class KhoTamCucBo(KhoDuLieu):
         self._nhat_ky: dict[tuple[int, date], dict[str, Any]] = {}
         self._ke_hoach: list[dict[str, Any]] = []
         self._thiet_bi: dict[str, dict[str, Any]] = {}
+        self._vi_tri: dict[str, Any] = _vi_tri_mac_dinh()
         self._dem = {
             "tin_nhan": 0,
             "nhac_nho": 0,
@@ -1468,6 +1619,36 @@ class KhoTamCucBo(KhoDuLieu):
                 )
         ket_qua.sort(key=lambda x: (x["ngay_ghi_nhan"], x["ma_thoi_quen"]))
         return ket_qua
+
+    def lay_du_lieu_kem_gan_nhat(self, loai_muc: str) -> Optional[dict[str, Any]]:
+        for tn in reversed(self._tin_nhan):
+            if tn.get("vai_tro") != "tro_ly":
+                continue
+            for muc in tn.get("du_lieu_kem") or []:
+                if isinstance(muc, dict) and muc.get("loai") == loai_muc:
+                    kq = dict(muc)
+                    kq["thoi_gian_tao"] = tn["thoi_gian_tao"]
+                    return kq
+        return None
+
+    def lay_cai_dat_vi_tri(self) -> dict[str, Any]:
+        return dict(self._vi_tri)
+
+    def cap_nhat_cai_dat_vi_tri(
+        self,
+        vi_do: float,
+        kinh_do: float,
+        ten_vi_tri: str,
+        bat_nhac_thoi_tiet: bool = True,
+    ) -> dict[str, Any]:
+        self._vi_tri = {
+            "vi_do": float(vi_do),
+            "kinh_do": float(kinh_do),
+            "ten_vi_tri": ten_vi_tri,
+            "bat_nhac_thoi_tiet": bool(bat_nhac_thoi_tiet),
+            "thoi_gian_cap_nhat": gio_hien_tai_vn(),
+        }
+        return dict(self._vi_tri)
 
 
 _kho_mac_dinh: Optional[KhoDuLieu] = None

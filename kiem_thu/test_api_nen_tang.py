@@ -19,7 +19,8 @@ if str(THU_MUC_GOC) not in sys.path:
 from api.index import app
 from cong_cu.tao_icon_badge import _doc_png_rgba
 from may_chu import cau_hinh
-from may_chu.dich_vu import gui_thong_bao, ke_hoach_helper, lap_lich, thong_ke_thoi_quen, xu_ly_ai
+from may_chu.dich_vu import gui_thong_bao, ke_hoach_helper, lap_lich, thoi_tiet, thong_ke_thoi_quen, xu_ly_ai
+from may_chu.tuyen_duong import thoi_tiet as tuyen_thoi_tiet
 from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
 from may_chu.ket_noi_csdl import KhoTamCucBo, lay_kho_du_lieu
 
@@ -921,3 +922,188 @@ def test_smart_nudge_thoi_quen_21h(
     )
     assert kq_het["ly_do"] == "da_hoan_thanh_het"
     cau_hinh.lay_cai_dat.cache_clear()
+
+
+def _tao_du_bao_open_meteo_gia(ngay_moc: date, cac_gio_mua: set[int]) -> dict:
+    times = []
+    temps = []
+    probs = []
+    precips = []
+    codes = []
+    for buoc_ngay in range(2):
+        ngay_hien = ngay_moc + timedelta(days=buoc_ngay)
+        for gio in range(24):
+            times.append(f"{ngay_hien.isoformat()}T{gio:02d}:00")
+            temps.append(27.0 + (gio % 6))
+            co_mua = buoc_ngay == 0 and gio in cac_gio_mua
+            probs.append(85 if co_mua else 10)
+            precips.append(4.2 if co_mua else 0.0)
+            codes.append(63 if co_mua else 1)
+    return {
+        "hourly": {
+            "time": times,
+            "temperature_2m": temps,
+            "precipitation_probability": probs,
+            "precipitation": precips,
+            "weather_code": codes,
+        }
+    }
+
+
+def test_giao_dien_xoa_nhan_supabase_va_co_sua_gio_thoi_tiet():
+    khung_chat_js = (THU_MUC_GOC / "giao_dien" / "ma_nguon" / "khung_chat.js").read_text(
+        encoding="utf-8"
+    )
+    ung_dung_js = (THU_MUC_GOC / "giao_dien" / "ma_nguon" / "ung_dung.js").read_text(
+        encoding="utf-8"
+    )
+    index_html = (THU_MUC_GOC / "giao_dien" / "index.html").read_text(encoding="utf-8")
+
+    assert "Supabase" not in khung_chat_js
+    assert "sua_gio" in ung_dung_js
+    assert "cd-lay-gps" in index_html
+    assert "cd-chon-khu-vuc" in index_html
+    assert (THU_MUC_GOC / "giao_dien" / "ma_nguon" / "thoi_tiet_ui.js").exists()
+
+
+def test_phan_tich_thoi_tiet_ca_ngay_va_sap_mua():
+    ngay_test = date(2026, 12, 18)
+    moc_sang = datetime(2026, 12, 18, 6, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+
+    # Trường hợp chiều có mưa lúc 15:00
+    du_bao_mua = _tao_du_bao_open_meteo_gia(ngay_test, {15, 16})
+    kq_mua = thoi_tiet.phan_tich_du_bao_ca_ngay(du_bao_mua, moc_hien_tai=moc_sang)
+    assert kq_mua["chieu_nay_co_mua"] is True
+    assert kq_mua["gio_mua_chieu"] == "15:00"
+    assert kq_mua["xac_suat_mua_chieu"] == 85
+
+    tieu_de_mua, ban_tin_mua = thoi_tiet.tao_ban_tin_thoi_tiet_sang("TP. Hồ Chí Minh", kq_mua)
+    assert "có mưa" in tieu_de_mua
+    assert "- Sáng:" in ban_tin_mua
+    assert "- Trưa - Chiều:" in ban_tin_mua
+    assert "- Tối:" in ban_tin_mua
+    assert "mang theo áo mưa" in ban_tin_mua
+
+    # Trường hợp cả ngày nắng ráo -> vẫn gửi đủ dự báo cả ngày
+    du_bao_nang = _tao_du_bao_open_meteo_gia(ngay_test, set())
+    kq_nang = thoi_tiet.phan_tich_du_bao_ca_ngay(du_bao_nang, moc_hien_tai=moc_sang)
+    assert kq_nang["chieu_nay_co_mua"] is False
+    tieu_de_nang, ban_tin_nang = thoi_tiet.tao_ban_tin_thoi_tiet_sang("TP. Hồ Chí Minh", kq_nang)
+    assert "TP. Hồ Chí Minh" in tieu_de_nang
+    assert "- Sáng:" in ban_tin_nang
+    assert "- Trưa - Chiều:" in ban_tin_nang
+    assert "- Tối:" in ban_tin_nang
+    assert "trời khá đẹp" in ban_tin_nang
+
+    # Kiểm tra sắp mưa trong 1-3 giờ tới
+    moc_chieu = datetime(2026, 12, 18, 14, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+    sap_mua = thoi_tiet.phan_tich_sap_mua(du_bao_mua, moc_hien_tai=moc_chieu, so_gio_toi=3)
+    assert sap_mua["sap_mua"] is True
+    assert sap_mua["gio_bat_dau"] == "15:00"
+    assert sap_mua["xac_suat_cao_nhat"] == 85
+
+
+def test_api_thoi_tiet_va_cron_chu_dong(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    cap_khoa = gui_thong_bao.sinh_cap_khoa_vapid()
+    monkeypatch.setenv("CRON_SECRET", "cron-weather-secret")
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", cap_khoa["public_key"])
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", cap_khoa["private_key"])
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    kho_tam.luu_thiet_bi_thong_bao("https://push.example.com/weather-1", "p256", "auth", "Test")
+    da_day = []
+
+    def fake_webpush(**kwargs):
+        da_day.append(kwargs)
+        return SimpleNamespace(status_code=201)
+
+    monkeypatch.setattr(gui_thong_bao, "webpush", fake_webpush)
+
+    hom_nay = date(2026, 12, 18)
+    gio_gia = [datetime(2026, 12, 18, 6, 0, tzinfo=cau_hinh.MUI_GIO_VN)]
+    du_bao_mua = _tao_du_bao_open_meteo_gia(hom_nay, {15})
+
+    monkeypatch.setattr(lap_lich, "gio_hien_tai_vn", lambda: gio_gia[0])
+    monkeypatch.setattr(tuyen_thoi_tiet, "gio_hien_tai_vn", lambda: gio_gia[0])
+    monkeypatch.setattr(lap_lich, "lay_du_lieu_thoi_tiet", lambda **_: du_bao_mua)
+    monkeypatch.setattr(tuyen_thoi_tiet, "lay_du_lieu_thoi_tiet", lambda **_: du_bao_mua)
+    monkeypatch.setattr(
+        "may_chu.ket_noi_csdl.gio_hien_tai_vn",
+        lambda: gio_gia[0],
+    )
+
+    # Từ chối Cron nếu sai khóa
+    tu_choi = client.get("/api/lich-tu-dong/thoi-tiet-sang")
+    assert tu_choi.status_code == 401
+
+    # Lưu tọa độ mới
+    cap_nhat = client.post(
+        "/api/thoi-tiet/vi-tri",
+        json={
+            "vi_do": 10.36,
+            "kinh_do": 106.36,
+            "ten_vi_tri": "Mỹ Tho, Tiền Giang",
+            "bat_nhac_thoi_tiet": True,
+        },
+    )
+    assert cap_nhat.status_code == 200
+    assert cap_nhat.json()["ten_vi_tri"] == "Mỹ Tho, Tiền Giang"
+
+    # Xem dự báo hiện tại
+    hien_tai = client.get("/api/thoi-tiet/hien-tai")
+    assert hien_tai.status_code == 200
+    assert hien_tai.json()["vi_tri"]["ten_vi_tri"] == "Mỹ Tho, Tiền Giang"
+    assert hien_tai.json()["ca_ngay"]["chieu_nay_co_mua"] is True
+
+    # Cron 06:00 sáng gửi dự báo cả ngày + cảnh báo mưa chiều
+    cron1 = client.get("/api/lich-tu-dong/thoi-tiet-sang?key=cron-weather-secret")
+    assert cron1.status_code == 200
+    assert cron1.json()["trang_thai"] == "da_gui"
+    assert "- Sáng:" in cron1.json()["noi_dung"]
+    assert "áo mưa" in cron1.json()["noi_dung"]
+    assert len(da_day) == 1
+
+    # Chống gửi trùng trong cùng ngày
+    cron2 = client.get("/api/lich-tu-dong/thoi-tiet-sang?key=cron-weather-secret")
+    assert cron2.status_code == 200
+    assert cron2.json()["ly_do"] == "da_gui_hom_nay"
+    assert len(da_day) == 1
+
+    # Sang 14:00 -> gần tới 15:00 mưa -> mở app chủ động gửi cảnh báo sắp mưa
+    gio_gia[0] = datetime(2026, 12, 18, 14, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+    chu_dong = client.post("/api/thoi-tiet/kiem-tra-chu-dong")
+    assert chu_dong.status_code == 200
+    assert chu_dong.json()["trang_thai"] == "da_nhac"
+    assert chu_dong.json()["gio_bat_dau"] == "15:00"
+    assert len(da_day) == 2
+
+    # Gọi Cron sắp mưa trong vòng 4 tiếng -> chống lặp
+    gio_gia[0] = datetime(2026, 12, 18, 14, 30, tzinfo=cau_hinh.MUI_GIO_VN)
+    lap_lai = client.get("/api/lich-tu-dong/kiem-tra-sap-mua?key=cron-weather-secret")
+    assert lap_lai.status_code == 200
+    assert lap_lai.json()["ly_do"] == "moi_canh_bao_gan_day"
+    assert len(da_day) == 2
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_cong_cu_ai_xem_thoi_tiet(kho_tam: KhoTamCucBo, monkeypatch: pytest.MonkeyPatch):
+    kho_tam.cap_nhat_cai_dat_vi_tri(10.0452, 105.7469, "Cần Thơ", True)
+    hom_nay = date(2026, 12, 18)
+    du_bao = _tao_du_bao_open_meteo_gia(hom_nay, {16})
+    monkeypatch.setattr(
+        xu_ly_ai,
+        "gio_hien_tai_vn",
+        lambda: datetime(2026, 12, 18, 8, 0, tzinfo=cau_hinh.MUI_GIO_VN),
+    )
+    monkeypatch.setattr(xu_ly_ai, "lay_du_lieu_thoi_tiet", lambda **_: du_bao)
+
+    _, ban_do = xu_ly_ai._tao_bo_cong_cu(kho_tam, [False], [])
+    ket_qua = ban_do["xem_thoi_tiet"]()
+    assert ket_qua["thanh_cong"] is True
+    assert ket_qua["ten_vi_tri"] == "Cần Thơ"
+    assert ket_qua["ca_ngay"]["chieu_nay_co_mua"] is True
+    assert ket_qua["ca_ngay"]["gio_mua_chieu"] == "16:00"

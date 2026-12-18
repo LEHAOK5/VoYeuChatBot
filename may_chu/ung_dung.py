@@ -10,6 +10,7 @@ from may_chu.tuyen_duong import (
     lich_tu_dong,
     nhac_nho,
     thoi_quen,
+    thoi_tiet,
     thong_bao,
     tro_chuyen,
     xac_thuc,
@@ -26,6 +27,7 @@ app.include_router(tro_chuyen.router)
 app.include_router(nhac_nho.router)
 app.include_router(thoi_quen.router)
 app.include_router(ke_hoach.router)
+app.include_router(thoi_tiet.router)
 app.include_router(thong_bao.router)
 app.include_router(lich_tu_dong.router)
 

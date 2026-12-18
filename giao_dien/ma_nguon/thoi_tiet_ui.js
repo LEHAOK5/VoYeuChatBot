@@ -1,0 +1,235 @@
+/* Quản lý vị trí GPS & dự báo thời tiết chủ động trong hộp thoại Cài đặt */
+
+import {
+  capNhatViTriThoiTiet,
+  kiemTraSapMuaChuDong,
+  layThoiTietHienTai,
+} from "./giao_tiep_api.js";
+
+const KHU_VUC_SAN = [
+  { viDo: 10.8231, kinhDo: 106.6297, ten: "TP. Hồ Chí Minh" },
+  { viDo: 10.36, kinhDo: 106.36, ten: "Mỹ Tho, Tiền Giang" },
+  { viDo: 21.0285, kinhDo: 105.8542, ten: "Hà Nội" },
+  { viDo: 16.0544, kinhDo: 108.2022, ten: "Đà Nẵng" },
+  { viDo: 10.0452, kinhDo: 105.7469, ten: "Cần Thơ" },
+];
+
+export function khoiTaoThoiTietUI({ khiCoLoi, khiCanThongBao, khiCoTinMoi }) {
+  const nutBatEl = document.getElementById("cd-bat-thoi-tiet");
+  const chonKhuVucEl = document.getElementById("cd-chon-khu-vuc");
+  const nutLayGpsEl = document.getElementById("cd-lay-gps");
+  const tomTatEl = document.getElementById("cd-tom-tat-thoi-tiet");
+
+  let viTriHienTai = {
+    vi_do: 10.8231,
+    kinh_do: 106.6297,
+    ten_vi_tri: "TP. Hồ Chí Minh",
+    bat_nhac_thoi_tiet: true,
+  };
+  let daKiemTraKhoiDau = false;
+
+  function capNhatNutBat() {
+    if (!nutBatEl) return;
+    const dangBat = Boolean(viTriHienTai.bat_nhac_thoi_tiet);
+    nutBatEl.textContent = dangBat ? "Đang bật" : "Đang tắt";
+    nutBatEl.className = dangBat
+      ? "rounded-xl border border-chu_dao-200 bg-white px-3 py-1.5 text-xs font-semibold text-chu_dao-600 transition hover:bg-chu_dao-50"
+      : "rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-200";
+  }
+
+  function dongBoDropdownKhuVuc() {
+    if (!chonKhuVucEl) return;
+    const tuyChonCu = chonKhuVucEl.querySelector('option[data-custom="true"]');
+    if (tuyChonCu) tuyChonCu.remove();
+
+    const tenHienTai = (viTriHienTai.ten_vi_tri || "").trim().toLowerCase();
+    for (const opt of chonKhuVucEl.options) {
+      const [, , tenOpt] = opt.value.split(",");
+      if (tenOpt && tenOpt.trim().toLowerCase() === tenHienTai) {
+        chonKhuVucEl.value = opt.value;
+        return;
+      }
+    }
+
+    const tuyChonMoi = document.createElement("option");
+    tuyChonMoi.value = "__vi_tri_rieng__";
+    tuyChonMoi.dataset.custom = "true";
+    const viDo = Number(viTriHienTai.vi_do || 0).toFixed(2);
+    const kinhDo = Number(viTriHienTai.kinh_do || 0).toFixed(2);
+    tuyChonMoi.textContent = `${viTriHienTai.ten_vi_tri || "Vị trí hiện tại"} (${viDo}, ${kinhDo})`;
+    chonKhuVucEl.prepend(tuyChonMoi);
+    chonKhuVucEl.value = "__vi_tri_rieng__";
+  }
+
+  function hienTomTatThoiTiet(duLieu) {
+    if (!tomTatEl) return;
+    const ten = duLieu?.vi_tri?.ten_vi_tri || viTriHienTai.ten_vi_tri || "Khu vực hiện tại";
+    const caNgay = duLieu?.ca_ngay;
+    const sapMua = duLieu?.sap_mua;
+
+    if (!caNgay || duLieu?.loi_ket_noi) {
+      tomTatEl.textContent = `${ten}: Chưa tải được dự báo thời tiết lúc này.`;
+      return;
+    }
+
+    const nhiet =
+      caNgay.nhiet_do_thap !== null && caNgay.nhiet_do_cao !== null
+        ? ` (${caNgay.nhiet_do_thap}–${caNgay.nhiet_do_cao}°C)`
+        : "";
+    let chuoi = `${ten}${nhiet}: Sáng ${caNgay.buoi_sang?.mo_ta || "--"}; Chiều ${caNgay.buoi_chieu?.mo_ta || "--"}.`;
+
+    if (sapMua?.sap_mua && sapMua.gio_bat_dau) {
+      chuoi += ` Sắp mưa lúc ${sapMua.gio_bat_dau} (~${sapMua.xac_suat_cao_nhat}%).`;
+    } else if (caNgay.chieu_nay_co_mua && caNgay.gio_mua_chieu) {
+      chuoi += ` Chiều khoảng ${caNgay.gio_mua_chieu} có mưa (~${caNgay.xac_suat_mua_chieu}%).`;
+    }
+    tomTatEl.textContent = chuoi;
+  }
+
+  async function taiThoiTiet() {
+    if (tomTatEl) {
+      tomTatEl.textContent = "Đang tải dự báo thời tiết...";
+    }
+    try {
+      const duLieu = await layThoiTietHienTai();
+      if (duLieu?.vi_tri) {
+        viTriHienTai = { ...viTriHienTai, ...duLieu.vi_tri };
+      }
+      capNhatNutBat();
+      dongBoDropdownKhuVuc();
+      hienTomTatThoiTiet(duLieu);
+    } catch (loi) {
+      if (tomTatEl) {
+        tomTatEl.textContent = `Không thể tải thời tiết: ${loi.message}`;
+      }
+    }
+  }
+
+  async function luuViTri(viDo, kinhDo, tenViTri, batNhac) {
+    const ketQua = await capNhatViTriThoiTiet({
+      vi_do: viDo,
+      kinh_do: kinhDo,
+      ten_vi_tri: tenViTri,
+      bat_nhac_thoi_tiet: batNhac,
+    });
+    viTriHienTai = { ...viTriHienTai, ...ketQua };
+    capNhatNutBat();
+    dongBoDropdownKhuVuc();
+    await taiThoiTiet();
+  }
+
+  function timTenGanNhat(viDo, kinhDo) {
+    for (const kv of KHU_VUC_SAN) {
+      const chenh = Math.hypot(kv.viDo - viDo, kv.kinhDo - kinhDo);
+      if (chenh <= 0.2) {
+        return kv.ten;
+      }
+    }
+    return "Vị trí hiện tại (GPS)";
+  }
+
+  if (nutBatEl) {
+    nutBatEl.addEventListener("click", async () => {
+      try {
+        const trangThaiMoi = !viTriHienTai.bat_nhac_thoi_tiet;
+        await luuViTri(
+          viTriHienTai.vi_do,
+          viTriHienTai.kinh_do,
+          viTriHienTai.ten_vi_tri,
+          trangThaiMoi
+        );
+        if (khiCanThongBao) {
+          khiCanThongBao(
+            trangThaiMoi
+              ? "Đã bật thông báo thời tiết chủ động."
+              : "Đã tắt thông báo thời tiết chủ động."
+          );
+        }
+      } catch (loi) {
+        if (khiCoLoi) khiCoLoi(`Không lưu được cài đặt thời tiết: ${loi.message}`);
+      }
+    });
+  }
+
+  if (chonKhuVucEl) {
+    chonKhuVucEl.addEventListener("change", async () => {
+      const giaTri = chonKhuVucEl.value;
+      if (!giaTri || giaTri === "__vi_tri_rieng__") return;
+      const parts = giaTri.split(",");
+      if (parts.length < 3) return;
+      const viDo = Number(parts[0]);
+      const kinhDo = Number(parts[1]);
+      const ten = parts.slice(2).join(",").trim();
+      try {
+        await luuViTri(viDo, kinhDo, ten, viTriHienTai.bat_nhac_thoi_tiet);
+        if (khiCanThongBao) {
+          khiCanThongBao(`Đã cập nhật khu vực thời tiết: ${ten}.`);
+        }
+      } catch (loi) {
+        if (khiCoLoi) khiCoLoi(`Không cập nhật được khu vực: ${loi.message}`);
+      }
+    });
+  }
+
+  if (nutLayGpsEl) {
+    nutLayGpsEl.addEventListener("click", () => {
+      if (!("geolocation" in navigator)) {
+        if (khiCoLoi) khiCoLoi("Trình duyệt chưa hỗ trợ định vị GPS, anh chọn khu vực giúp em nhé.");
+        return;
+      }
+
+      const nhanCu = nutLayGpsEl.textContent;
+      nutLayGpsEl.disabled = true;
+      nutLayGpsEl.textContent = "Đang định vị...";
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          try {
+            const viDo = Number(pos.coords.latitude.toFixed(4));
+            const kinhDo = Number(pos.coords.longitude.toFixed(4));
+            const ten = timTenGanNhat(viDo, kinhDo);
+            await luuViTri(viDo, kinhDo, ten, viTriHienTai.bat_nhac_thoi_tiet);
+            if (khiCanThongBao) {
+              khiCanThongBao(`Đã lưu vị trí GPS (${viDo}, ${kinhDo}).`);
+            }
+          } catch (loi) {
+            if (khiCoLoi) khiCoLoi(`Không lưu được vị trí GPS: ${loi.message}`);
+          } finally {
+            nutLayGpsEl.disabled = false;
+            nutLayGpsEl.textContent = nhanCu;
+          }
+        },
+        (err) => {
+          nutLayGpsEl.disabled = false;
+          nutLayGpsEl.textContent = nhanCu;
+          let lyDo = "Không lấy được GPS lúc này.";
+          if (err && err.code === 1) {
+            lyDo = "Anh đang tắt quyền vị trí, hãy chọn khu vực ở danh sách bên cạnh nhé.";
+          } else if (err && err.code === 3) {
+            lyDo = "Quá thời gian lấy GPS, anh thử lại hoặc chọn khu vực nhé.";
+          }
+          if (khiCoLoi) khiCoLoi(lyDo);
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      );
+    });
+  }
+
+  async function kiemTraChuDongKhiMoApp() {
+    if (daKiemTraKhoiDau) return;
+    daKiemTraKhoiDau = true;
+    try {
+      const ketQua = await kiemTraSapMuaChuDong();
+      if (ketQua && (ketQua.trang_thai === "da_nhac" || ketQua.trang_thai === "da_gui") && khiCoTinMoi) {
+        await khiCoTinMoi(ketQua);
+      }
+    } catch (_) {
+      // Bỏ qua lỗi mạng tạm thời khi tự động kiểm tra lúc mở app
+    }
+  }
+
+  return {
+    taiThoiTiet,
+    kiemTraChuDongKhiMoApp,
+  };
+}

@@ -16,6 +16,14 @@
   ],
   "crons": [
     {
+      "path": "/api/lich-tu-dong/thoi-tiet-sang",
+      "schedule": "0 23 * * *"
+    },
+    {
+      "path": "/api/lich-tu-dong/kiem-tra-sap-mua",
+      "schedule": "30 9 * * *"
+    },
+    {
       "path": "/api/lich-tu-dong/nhac-thoi-quen",
       "schedule": "0 14 * * *"
     },

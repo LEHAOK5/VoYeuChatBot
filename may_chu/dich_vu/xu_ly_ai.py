@@ -17,6 +17,12 @@ from may_chu.dich_vu.ke_hoach_helper import (
     chuan_hoa_ngay_muc_tieu,
     tinh_tien_do_ke_hoach,
 )
+from may_chu.dich_vu.thoi_tiet import (
+    lay_du_lieu_thoi_tiet,
+    phan_tich_du_bao_ca_ngay,
+    phan_tich_sap_mua,
+    tim_toa_do_dia_diem,
+)
 from may_chu.ket_noi_csdl import KhoDuLieu
 
 logger = logging.getLogger(__name__)
@@ -407,6 +413,36 @@ def _tao_bo_cong_cu(
             "da_hoan_thanh": cap_nhat["da_hoan_thanh"],
         }
 
+    def xem_thoi_tiet(ten_dia_diem: Optional[str] = None) -> dict[str, Any]:
+        """Xem dự báo thời tiết hôm nay (Sáng/Trưa-Chiều/Tối) và khả năng mưa trong 3 giờ tới.
+
+        Args:
+            ten_dia_diem: Tên tỉnh/thành phố cần xem (bỏ trống để xem ngay tại vị trí đã lưu của người dùng).
+        """
+        vi_tri = kho.lay_cai_dat_vi_tri()
+        vi_do = vi_tri["vi_do"]
+        kinh_do = vi_tri["kinh_do"]
+        ten_noi = vi_tri["ten_vi_tri"]
+        if ten_dia_diem and ten_dia_diem.strip():
+            tim_thay = tim_toa_do_dia_diem(ten_dia_diem)
+            if tim_thay:
+                vi_do = tim_thay["vi_do"]
+                kinh_do = tim_thay["kinh_do"]
+                ten_noi = tim_thay["ten_vi_tri"]
+
+        try:
+            du_lieu = lay_du_lieu_thoi_tiet(vi_do=vi_do, kinh_do=kinh_do, so_ngay=2)
+        except Exception as exc:  # noqa: BLE001
+            return {"thanh_cong": False, "loi": f"Không lấy được dữ liệu thời tiết: {exc}"}
+
+        hien_tai = gio_hien_tai_vn()
+        return {
+            "thanh_cong": True,
+            "ten_vi_tri": ten_noi,
+            "ca_ngay": phan_tich_du_bao_ca_ngay(du_lieu, moc_hien_tai=hien_tai),
+            "sap_mua_3h": phan_tich_sap_mua(du_lieu, moc_hien_tai=hien_tai, so_gio_toi=3),
+        }
+
     danh_sach = [
         tao_nhac_nho,
         xem_nhac_nho,
@@ -415,6 +451,7 @@ def _tao_bo_cong_cu(
         tao_ke_hoach,
         xem_ke_hoach,
         hoan_thanh_ke_hoach,
+        xem_thoi_tiet,
     ]
     ban_do = {ham.__name__: ham for ham in danh_sach}
     return danh_sach, ban_do

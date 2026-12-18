@@ -152,7 +152,7 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
     nhanTrangThai.className = daHuy
       ? "shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500"
       : "shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700";
-    nhanTrangThai.textContent = daHuy ? "Đã hủy" : "Đã lưu Supabase";
+    nhanTrangThai.textContent = daHuy ? "Đã hủy" : "Đã đặt";
 
     dongChinh.append(benTrai, nhanTrangThai);
     the.appendChild(dongChinh);
@@ -278,7 +278,7 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
       nhan.textContent = `📋 Kế hoạch: ${muc.tieu_de}`;
       const badge = document.createElement("span");
       badge.className = "shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700";
-      badge.textContent = "Đã lưu";
+      badge.textContent = "Đã thêm";
       the.append(nhan, badge);
       return the;
     }

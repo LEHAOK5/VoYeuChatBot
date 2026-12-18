@@ -162,3 +162,18 @@ class KeHoachDanhSachPhanHoi(BaseModel):
     ngay_muc_tieu: date
     tien_do: KeHoachTienDo
     danh_sach: list[KeHoachPhanHoi]
+
+
+class ViTriCapNhat(BaseModel):
+    vi_do: float = Field(..., ge=-90.0, le=90.0)
+    kinh_do: float = Field(..., ge=-180.0, le=180.0)
+    ten_vi_tri: str = Field(..., min_length=1, max_length=120)
+    bat_nhac_thoi_tiet: bool = True
+
+
+class ViTriPhanHoi(BaseModel):
+    vi_do: float
+    kinh_do: float
+    ten_vi_tri: str
+    bat_nhac_thoi_tiet: bool
+    thoi_gian_cap_nhat: datetime

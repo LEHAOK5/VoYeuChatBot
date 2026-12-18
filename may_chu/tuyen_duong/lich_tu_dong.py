@@ -7,7 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from may_chu.cau_hinh import lay_cai_dat
 from may_chu.dich_vu.lap_lich import (
+    thuc_hien_kiem_tra_sap_mua,
     thuc_hien_nhac_thoi_quen_chua_xong,
+    thuc_hien_nhac_thoi_tiet_sang,
     thuc_hien_quet_nhac_nho,
     thuc_hien_tong_ket_ngay,
 )
@@ -57,3 +59,15 @@ def tong_ket_cuoi_ngay(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
 def nhac_thoi_quen_chua_xong(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
     """Kiểm tra thói quen chưa check-in lúc 21:00 VN và nhắc khéo trước khi hết ngày."""
     return thuc_hien_nhac_thoi_quen_chua_xong(kho=kho, cai_dat=lay_cai_dat())
+
+
+@router.get("/thoi-tiet-sang", dependencies=[Depends(xac_thuc_cron)])
+def gui_du_bao_thoi_tiet_sang(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
+    """Lúc 06:00 VN: gửi dự báo thời tiết cả ngày vào khung chat và nhắc mưa chiều."""
+    return thuc_hien_nhac_thoi_tiet_sang(kho=kho, cai_dat=lay_cai_dat())
+
+
+@router.get("/kiem-tra-sap-mua", dependencies=[Depends(xac_thuc_cron)])
+def quet_troi_sap_mua(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
+    """Kiểm tra dự báo 1–3 giờ tới tại vị trí người dùng và nhắc khéo nếu sắp mưa."""
+    return thuc_hien_kiem_tra_sap_mua(kho=kho, cai_dat=lay_cai_dat())

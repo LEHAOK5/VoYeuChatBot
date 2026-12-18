@@ -180,3 +180,24 @@ export function kiemTraNhacNhoDenHan() {
     method: "POST",
   });
 }
+
+export function layThoiTietHienTai() {
+  return goiApi("/api/thoi-tiet/hien-tai");
+}
+
+export function capNhatViTriThoiTiet(duLieu) {
+  return goiApi("/api/thoi-tiet/vi-tri", {
+    method: "POST",
+    body: JSON.stringify(duLieu),
+  });
+}
+
+export function timDiaDiemThoiTiet(ten) {
+  return goiApi(`/api/thoi-tiet/tim-dia-diem?ten=${encodeURIComponent(ten)}`);
+}
+
+export function kiemTraSapMuaChuDong() {
+  return goiApi("/api/thoi-tiet/kiem-tra-chu-dong", {
+    method: "POST",
+  });
+}
