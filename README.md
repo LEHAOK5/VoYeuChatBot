@@ -4,11 +4,11 @@
 
 ## Tính năng đã hoàn thiện (đủ 4 giai đoạn)
 
-- **Giai đoạn 1 — Nền tảng & Giao diện PWA**: Thiết kế mobile-first 3 tab (**Trò chuyện**, **Nhắc nhở**, **Thói quen**) với màu chủ đạo `#1A1AFF`, đồng bộ 5 bảng Supabase tiếng Việt không dấu.
-- **Giai đoạn 2 — Trí tuệ nhân tạo Gemini (Function Calling)**: Hiểu tiếng Việt tự nhiên theo múi giờ `Asia/Ho_Chi_Minh` (`UTC+7`), tự tạo/xem/hoàn thành nhắc nhở và check-in thói quen (`chuoi_hien_tai`, `chuoi_ky_luc`).
+- **Giai đoạn 1 — Nền tảng & Giao diện PWA**: Thiết kế mobile-first 5 tab (**Trò chuyện**, **Nhắc nhở**, **Thói quen**, **Kế hoạch**, **Thống kê**) với màu chủ đạo `#1A1AFF`, đồng bộ 6 bảng Supabase tiếng Việt không dấu.
+- **Giai đoạn 2 — Trí tuệ nhân tạo Gemini (Function Calling)**: Hiểu tiếng Việt tự nhiên theo múi giờ `Asia/Ho_Chi_Minh` (`UTC+7`), tự tạo/xem/hoàn thành nhắc nhở, kế hoạch cá nhân và check-in thói quen (`chuoi_hien_tai`, `chuoi_ky_luc`).
 - **Giai đoạn 3 — Web Push VAPID độc lập**: Đăng ký thiết bị (`PushSubscription`), đẩy thông báo qua `pywebpush`, nút thao tác nhanh `[Đã xong]` / `[Hoãn 15 phút]` trên Service Worker và tự xóa thiết bị hết hạn (`404`/`410`).
 - **Giai đoạn 4 — Lập lịch tự động & Bảo mật PIN**: Quét nhắc nhở đến hạn (hỗ trợ lặp hằng ngày/tuần/tháng), tổng kết cuối ngày 22:00 bằng AI lưu vào hội thoại & đẩy thông báo, và khóa PIN cá nhân bằng JWT HttpOnly Cookie (`MA_PIN_CA_NHAN`).
-- **Tính năng mở rộng đã tích hợp**: Ra lệnh bằng giọng nói tiếng Việt (Web Speech API), chuông reo nhắc hẹn kiểu Messenger và tab **Thống kê** vẽ biểu đồ tiến độ thói quen theo tuần/tháng bằng Chart.js.
+- **Tính năng mở rộng đã tích hợp**: Ra lệnh bằng giọng nói tiếng Việt (Web Speech API), chuông reo nhắc hẹn kiểu Messenger, tab **Thống kê** vẽ biểu đồ tiến độ thói quen theo tuần/tháng bằng Chart.js, xóa thói quen kèm chống trùng tên, và **Kế hoạch cá nhân** theo Ngày / Tuần / Tháng đồng bộ với AI & tổng kết cuối ngày.
 
 ## Cấu trúc thư mục
 
@@ -21,7 +21,7 @@ BotChatAi/
 ├── cong_cu/
 │   └── tao_khoa_vapid.py            # Tiện ích sinh VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET
 ├── csdl/
-│   └── khoi_tao_supabase.sql        # Lệnh SQL tạo 5 bảng tiếng Việt trên Supabase
+│   └── khoi_tao_supabase.sql        # Lệnh SQL tạo 6 bảng tiếng Việt trên Supabase
 ├── api/
 │   └── index.py                     # Entrypoint Serverless duy nhất cho Vercel
 ├── may_chu/                         # Toàn bộ mã nguồn Backend FastAPI
@@ -30,10 +30,10 @@ BotChatAi/
 │   ├── ket_noi_csdl.py              # Kết nối Supabase (PostgreSQL / supabase-py)
 │   ├── luoc_do.py                   # Lược đồ dữ liệu Pydantic
 │   ├── ung_dung.py                  # Khởi tạo FastAPI, gắn router & static cục bộ
-│   ├── dich_vu/                     # xu_ly_ai.py, gui_thong_bao.py, lap_lich.py, tinh_chuoi_thoi_quen.py
-│   └── tuyen_duong/                 # tro_chuyen, nhac_nho, thoi_quen, thong_bao, lich_tu_dong, xac_thuc
+│   ├── dich_vu/                     # xu_ly_ai.py, ke_hoach_helper.py, gui_thong_bao.py, lap_lich.py, ...
+│   └── tuyen_duong/                 # tro_chuyen, nhac_nho, thoi_quen, ke_hoach, thong_bao, lich_tu_dong, xac_thuc
 ├── giao_dien/                       # Toàn bộ Frontend PWA (phục vụ tại /)
-│   ├── index.html                   # Khung chat, 3 tab & màn hình khóa PIN
+│   ├── index.html                   # Khung chat, 5 tab & màn hình khóa PIN
 │   ├── manifest.json                # Khai báo PWA tên "Vợ yêu"
 │   ├── dich-vu-nen.js               # Service Worker cho PWA & Web Push
 │   ├── bieu_tuong/                  # Biểu tượng PWA (192x192, 512x512)

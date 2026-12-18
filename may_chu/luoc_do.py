@@ -112,3 +112,48 @@ class ThongKeThoiQuenPhanHoi(BaseModel):
     tong_quan: ThongKeTongQuan
     theo_ngay: list[ThongKeNgay]
     theo_thoi_quen: list[ThongKeTungThoiQuen]
+
+
+LoaiKeHoach = Literal["ngay", "tuan", "thang"]
+MucDoUuTien = Literal["cao", "trung_binh", "thap"]
+
+
+class KeHoachTao(BaseModel):
+    tieu_de: str = Field(..., min_length=1, max_length=300)
+    mo_ta: Optional[str] = Field(default=None, max_length=1000)
+    loai_ke_hoach: LoaiKeHoach = "ngay"
+    ngay_muc_tieu: Optional[date] = None
+    muc_do_uu_tien: MucDoUuTien = "trung_binh"
+
+
+class KeHoachCapNhat(BaseModel):
+    da_hoan_thanh: Optional[bool] = None
+    muc_do_uu_tien: Optional[MucDoUuTien] = None
+    loai_ke_hoach: Optional[LoaiKeHoach] = None
+    ngay_muc_tieu: Optional[date] = None
+    hanh_dong_chuyen: Optional[Literal["lam_hom_nay", "doi_ngay_mai"]] = None
+
+
+class KeHoachPhanHoi(BaseModel):
+    ma: int
+    tieu_de: str
+    mo_ta: Optional[str] = None
+    loai_ke_hoach: LoaiKeHoach
+    ngay_muc_tieu: date
+    muc_do_uu_tien: MucDoUuTien
+    da_hoan_thanh: bool
+    thoi_gian_hoan_thanh: Optional[datetime] = None
+    thoi_gian_tao: datetime
+
+
+class KeHoachTienDo(BaseModel):
+    tong_so: int
+    da_hoan_thanh: int
+    ty_le_phan_tram: float
+
+
+class KeHoachDanhSachPhanHoi(BaseModel):
+    loai_ke_hoach: LoaiKeHoach
+    ngay_muc_tieu: date
+    tien_do: KeHoachTienDo
+    danh_sach: list[KeHoachPhanHoi]

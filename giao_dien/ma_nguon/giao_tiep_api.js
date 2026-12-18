@@ -107,6 +107,38 @@ export function ghiNhanThoiQuen(ma, daHoanThanh = true) {
   });
 }
 
+export function xoaThoiQuen(ma) {
+  return goiApi(`/api/thoi-quen/${ma}`, {
+    method: "DELETE",
+  });
+}
+
+export function layDanhSachKeHoach(loaiKeHoach = "ngay", trangThai = "tat_ca") {
+  return goiApi(
+    `/api/ke-hoach?loai_ke_hoach=${encodeURIComponent(loaiKeHoach)}&trang_thai=${encodeURIComponent(trangThai)}`
+  );
+}
+
+export function taoKeHoach(duLieu) {
+  return goiApi("/api/ke-hoach", {
+    method: "POST",
+    body: JSON.stringify(duLieu),
+  });
+}
+
+export function capNhatKeHoach(ma, duLieu) {
+  return goiApi(`/api/ke-hoach/${ma}`, {
+    method: "PATCH",
+    body: JSON.stringify(duLieu),
+  });
+}
+
+export function xoaKeHoach(ma) {
+  return goiApi(`/api/ke-hoach/${ma}`, {
+    method: "DELETE",
+  });
+}
+
 export function layThongKeThoiQuen(phamVi = "tuan") {
   return goiApi(`/api/thoi-quen/thong-ke?pham_vi=${encodeURIComponent(phamVi)}`);
 }

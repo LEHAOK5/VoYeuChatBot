@@ -5,7 +5,15 @@ from fastapi.staticfiles import StaticFiles
 
 from may_chu.cau_hinh import MO_TA_DU_AN, TEN_DU_AN, THU_MUC_GOC, gio_hien_tai_vn, lay_cai_dat
 from may_chu.ket_noi_csdl import KhoDuLieu, lay_kho_du_lieu
-from may_chu.tuyen_duong import lich_tu_dong, nhac_nho, thoi_quen, thong_bao, tro_chuyen, xac_thuc
+from may_chu.tuyen_duong import (
+    ke_hoach,
+    lich_tu_dong,
+    nhac_nho,
+    thoi_quen,
+    thong_bao,
+    tro_chuyen,
+    xac_thuc,
+)
 
 app = FastAPI(
     title=TEN_DU_AN,
@@ -17,6 +25,7 @@ app.include_router(xac_thuc.router)
 app.include_router(tro_chuyen.router)
 app.include_router(nhac_nho.router)
 app.include_router(thoi_quen.router)
+app.include_router(ke_hoach.router)
 app.include_router(thong_bao.router)
 app.include_router(lich_tu_dong.router)
 

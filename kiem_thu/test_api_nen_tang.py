@@ -17,7 +17,7 @@ if str(THU_MUC_GOC) not in sys.path:
 
 from api.index import app
 from may_chu import cau_hinh
-from may_chu.dich_vu import gui_thong_bao, lap_lich, thong_ke_thoi_quen, xu_ly_ai
+from may_chu.dich_vu import gui_thong_bao, ke_hoach_helper, lap_lich, thong_ke_thoi_quen, xu_ly_ai
 from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
 from may_chu.ket_noi_csdl import KhoTamCucBo, lay_kho_du_lieu
 
@@ -478,6 +478,7 @@ def test_bao_mat_ma_pin_ca_nhan(client: TestClient, monkeypatch: pytest.MonkeyPa
     client.post("/api/xac-thuc/dang-xuat")
     assert client.get("/api/tin-nhan").status_code == 401
     assert client.get("/api/thoi-quen/thong-ke").status_code == 401
+    assert client.get("/api/ke-hoach").status_code == 401
     cau_hinh.lay_cai_dat.cache_clear()
 
 
@@ -533,3 +534,211 @@ def test_thong_ke_thoi_quen_tuan_va_thang(client: TestClient, kho_tam: KhoTamCuc
         ngay_moc=hom_nay,
     )
     assert kq_thang["tong_quan"]["tong_luot_hoan_thanh"] == 4
+
+
+def test_xoa_thoi_quen_va_chong_trung(client: TestClient):
+    tao1 = client.post(
+        "/api/thoi-quen",
+        json={"ten_thoi_quen": "Đọc sách", "muc_tieu_ngay": 1},
+    )
+    assert tao1.status_code == 201
+    ma1 = tao1.json()["ma"]
+
+    # Check-in để phát sinh nhật ký
+    assert client.post(f"/api/thoi-quen/{ma1}/ghi-nhan", json={"da_hoan_thanh": True}).status_code == 200
+
+    # Trùng tên (khác hoa/thường và khoảng trắng thừa) -> 409 Conflict
+    trung = client.post(
+        "/api/thoi-quen",
+        json={"ten_thoi_quen": "  đọc   SÁCH  ", "muc_tieu_ngay": 1},
+    )
+    assert trung.status_code == 409
+
+    # Xóa thói quen -> xóa luôn nhật ký liên quan
+    xoa = client.delete(f"/api/thoi-quen/{ma1}")
+    assert xoa.status_code == 200
+    assert xoa.json() == {"da_xoa": True, "ma": ma1}
+    assert client.get("/api/thoi-quen").json() == []
+    assert client.get("/api/thoi-quen/thong-ke?pham_vi=tuan").json()["tong_quan"]["tong_thoi_quen"] == 0
+    assert client.delete(f"/api/thoi-quen/{ma1}").status_code == 404
+
+    # Sau khi xóa có thể tạo lại bình thường
+    tao_lai = client.post("/api/thoi-quen", json={"ten_thoi_quen": "Đọc sách"})
+    assert tao_lai.status_code == 201
+
+
+def test_crud_va_chuyen_ke_hoach(client: TestClient):
+    hom_nay = cau_hinh.ngay_hom_nay_vn()
+    ngay_mai = hom_nay + timedelta(days=1)
+
+    kh_thap = client.post(
+        "/api/ke-hoach",
+        json={"tieu_de": "Dọn bàn làm việc", "loai_ke_hoach": "ngay", "muc_do_uu_tien": "thap"},
+    )
+    kh_cao = client.post(
+        "/api/ke-hoach",
+        json={
+            "tieu_de": "Nộp báo cáo",
+            "loai_ke_hoach": "ngay",
+            "muc_do_uu_tien": "cao",
+            "mo_ta": "Kiểm tra số liệu trước khi gửi",
+        },
+    )
+    kh_tuan = client.post(
+        "/api/ke-hoach",
+        json={"tieu_de": "Chạy bộ 3 buổi", "loai_ke_hoach": "tuan", "muc_do_uu_tien": "cao"},
+    )
+    kh_thang = client.post(
+        "/api/ke-hoach",
+        json={"tieu_de": "Tiết kiệm 5 triệu", "loai_ke_hoach": "thang"},
+    )
+    assert kh_thap.status_code == 201
+    assert kh_cao.status_code == 201
+    assert kh_tuan.status_code == 201
+    assert kh_thang.status_code == 201
+
+    assert date.fromisoformat(kh_tuan.json()["ngay_muc_tieu"]) == ke_hoach_helper.chuan_hoa_ngay_muc_tieu(
+        "tuan", hom_nay
+    )
+    assert date.fromisoformat(kh_thang.json()["ngay_muc_tieu"]) == ke_hoach_helper.chuan_hoa_ngay_muc_tieu(
+        "thang", hom_nay
+    )
+
+    ds_ngay = client.get("/api/ke-hoach?loai_ke_hoach=ngay").json()
+    assert [x["tieu_de"] for x in ds_ngay["danh_sach"]] == ["Nộp báo cáo", "Dọn bàn làm việc"]
+    assert ds_ngay["tien_do"] == {"tong_so": 2, "da_hoan_thanh": 0, "ty_le_phan_tram": 0.0}
+
+    # Đánh dấu hoàn thành mục ưu tiên cao -> tiến độ 50% và bị đẩy xuống sau mục chưa xong
+    ma_cao = kh_cao.json()["ma"]
+    xong = client.patch(f"/api/ke-hoach/{ma_cao}", json={"da_hoan_thanh": True})
+    assert xong.status_code == 200
+    assert xong.json()["da_hoan_thanh"] is True
+    assert xong.json()["thoi_gian_hoan_thanh"] is not None
+
+    ds_sau = client.get("/api/ke-hoach?loai_ke_hoach=ngay").json()
+    assert ds_sau["tien_do"] == {"tong_so": 2, "da_hoan_thanh": 1, "ty_le_phan_tram": 50.0}
+    assert ds_sau["danh_sach"][0]["tieu_de"] == "Dọn bàn làm việc"
+
+    # Chuyển một kế hoạch tuần sang "Làm hôm nay"
+    ma_tuan = kh_tuan.json()["ma"]
+    chuyen_hom_nay = client.patch(
+        f"/api/ke-hoach/{ma_tuan}",
+        json={"hanh_dong_chuyen": "lam_hom_nay"},
+    )
+    assert chuyen_hom_nay.status_code == 200
+    assert chuyen_hom_nay.json()["loai_ke_hoach"] == "ngay"
+    assert date.fromisoformat(chuyen_hom_nay.json()["ngay_muc_tieu"]) == hom_nay
+    assert client.get("/api/ke-hoach?loai_ke_hoach=tuan").json()["tien_do"]["tong_so"] == 0
+
+    # Dời một kế hoạch hôm nay sang ngày mai
+    ma_thap = kh_thap.json()["ma"]
+    doi_mai = client.patch(
+        f"/api/ke-hoach/{ma_thap}",
+        json={"hanh_dong_chuyen": "doi_ngay_mai"},
+    )
+    assert doi_mai.status_code == 200
+    assert date.fromisoformat(doi_mai.json()["ngay_muc_tieu"]) == ngay_mai
+    assert len(client.get("/api/ke-hoach?loai_ke_hoach=ngay").json()["danh_sach"]) == 3
+    assert len(client.get("/api/ke-hoach?loai_ke_hoach=ngay&chi_ky_hien_tai=true").json()["danh_sach"]) == 2
+
+    # Xóa kế hoạch
+    xoa = client.delete(f"/api/ke-hoach/{ma_thap}")
+    assert xoa.status_code == 200
+    assert xoa.json() == {"da_xoa": True, "ma": ma_thap}
+    assert client.delete(f"/api/ke-hoach/{ma_thap}").status_code == 404
+
+
+def test_ai_va_tong_ket_ke_hoach(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setenv("GEMINI_API_KEY", "khoa-test-ke-hoach")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    class FakeModelsKeHoach:
+        def __init__(self) -> None:
+            self._buoc = 0
+
+        def generate_content(self, *, model: str, contents, config):
+            self._buoc += 1
+            if self._buoc == 1:
+                fc = SimpleNamespace(
+                    id="kh_1",
+                    name="tao_ke_hoach",
+                    args={
+                        "tieu_de": "Ôn thi môn Hệ phân tán",
+                        "loai_ke_hoach": "tuan",
+                        "muc_do_uu_tien": "cao",
+                    },
+                )
+                content = types.Content(role="model", parts=[types.Part.from_text(text="call")])
+                return SimpleNamespace(
+                    function_calls=[fc],
+                    candidates=[SimpleNamespace(content=content)],
+                    text=None,
+                )
+            if self._buoc == 2:
+                return SimpleNamespace(
+                    function_calls=[],
+                    candidates=[],
+                    text="Em đã thêm mục tiêu ôn thi tuần này ở mức ưu tiên cao rồi nhé!",
+                )
+            if self._buoc == 3:
+                fc_xem = SimpleNamespace(
+                    id="kh_2",
+                    name="xem_ke_hoach",
+                    args={"loai_ke_hoach": "tuan", "trang_thai": "chua_xong"},
+                )
+                fc_xong = SimpleNamespace(
+                    id="kh_3",
+                    name="hoan_thanh_ke_hoach",
+                    args={"tu_khoa": "Hệ phân tán", "loai_ke_hoach": "tuan"},
+                )
+                content = types.Content(role="model", parts=[types.Part.from_text(text="done")])
+                return SimpleNamespace(
+                    function_calls=[fc_xem, fc_xong],
+                    candidates=[SimpleNamespace(content=content)],
+                    text=None,
+                )
+            return SimpleNamespace(
+                function_calls=[],
+                candidates=[],
+                text="Tuyệt vời, em đã đánh dấu hoàn thành mục tiêu Hệ phân tán rồi ạ!",
+            )
+
+    fake_client = SimpleNamespace(models=FakeModelsKeHoach())
+    monkeypatch.setattr(
+        xu_ly_ai,
+        "tao_client_gemini",
+        lambda api_key: fake_client,
+    )
+
+    res1 = client.post(
+        "/api/tro-chuyen",
+        json={"noi_dung": "Thêm kế hoạch tuần này ôn thi môn Hệ phân tán ưu tiên cao"},
+    )
+    assert res1.status_code == 200
+    assert res1.json()["cap_nhat_du_lieu"] is True
+
+    ds_tuan = client.get("/api/ke-hoach?loai_ke_hoach=tuan").json()
+    assert ds_tuan["tien_do"]["tong_so"] == 1
+    assert ds_tuan["danh_sach"][0]["da_hoan_thanh"] is False
+
+    res2 = client.post(
+        "/api/tro-chuyen",
+        json={"noi_dung": "Em ơi anh học xong Hệ phân tán rồi"},
+    )
+    assert res2.status_code == 200
+    assert client.get("/api/ke-hoach?loai_ke_hoach=tuan").json()["tien_do"]["da_hoan_thanh"] == 1
+
+    # Tổng kết 22:00 VN có nhắc tới kế hoạch cá nhân
+    kho_tam.tao_ke_hoach("Trả tiền điện", loai_ke_hoach="ngay")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    cau_hinh.lay_cai_dat.cache_clear()
+    kq_tong_ket = lap_lich.thuc_hien_tong_ket_ngay(
+        kho=kho_tam,
+        cai_dat=cau_hinh.lay_cai_dat(),
+    )
+    assert "Kế hoạch hôm nay" in kq_tong_ket["noi_dung_tong_ket"]
+    cau_hinh.lay_cai_dat.cache_clear()

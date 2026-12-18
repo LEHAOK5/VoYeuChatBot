@@ -1,6 +1,6 @@
 """Dịch vụ xử lý AI Gemini (Function Calling tiếng Việt) cho ứng dụng Vợ yêu."""
 
-from datetime import datetime
+from datetime import date, datetime
 import logging
 from typing import Any, Callable, Optional
 
@@ -13,23 +13,29 @@ from may_chu.cau_hinh import (
     gio_hien_tai_vn,
     ngay_hom_nay_vn,
 )
+from may_chu.dich_vu.ke_hoach_helper import (
+    chuan_hoa_ngay_muc_tieu,
+    tinh_tien_do_ke_hoach,
+)
 from may_chu.ket_noi_csdl import KhoDuLieu
 
 logger = logging.getLogger(__name__)
 
 QUY_TAC_LAP_HOP_LE = {"khong", "hang_ngay", "hang_tuan", "hang_thang"}
 TRANG_THAI_NHAC_HOP_LE = {"cho_nhac", "da_gui", "da_xong", "hoan"}
+LOAI_KE_HOACH_HOP_LE = {"ngay", "tuan", "thang"}
+UU_TIEN_KE_HOACH_HOP_LE = {"cao", "trung_binh", "thap"}
 MODEL_DU_PHONG_MAC_DINH = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
 SYSTEM_PROMPT_VO_YEU = """
 Bạn là "Vợ yêu" — trợ lý AI cá nhân dịu dàng, chu đáo, gần gũi và luôn quan tâm nhắc nhở người dùng mỗi ngày.
 Phong cách giao tiếp:
 - Xưng hô thân mật ("em" - "anh" hoặc tự nhiên theo ngữ cảnh trò chuyện tiếng Việt).
-- Trả lời ngắn gọn, ấm áp, tích cực, khích lệ khi người dùng hoàn thành công việc hoặc duy trì thói quen.
+- Trả lời ngắn gọn, ấm áp, tích cực, khích lệ khi người dùng hoàn thành công việc, kế hoạch hoặc duy trì thói quen.
 - Luôn suy luận thời gian theo múi giờ Việt Nam (Asia/Ho_Chi_Minh, UTC+7) dựa trên ngày giờ hiện tại được cung cấp.
-- Khi người dùng nhờ đặt lịch nhắc, xem lịch nhắc, báo đã xong một việc hoặc check-in thói quen, hãy gọi đúng công cụ (Function Calling) rồi dựa trên kết quả thực tế từ CSDL để trả lời.
-- Nếu câu người dùng gồm nhiều yêu cầu (ví dụ vừa đặt lịch nhắc vừa check-in thói quen), hãy gọi tất cả các công cụ cần thiết.
-- Không bịa đặt số liệu chuỗi ngày hay thời gian nhắc; luôn dùng đúng giá trị hàm trả về.
+- Khi người dùng nhờ đặt lịch nhắc, xem lịch nhắc, báo đã xong một việc, check-in thói quen, hoặc thêm/xem/hoàn thành kế hoạch cá nhân (theo ngày/tuần/tháng), hãy gọi đúng công cụ (Function Calling) rồi dựa trên kết quả thực tế từ CSDL để trả lời.
+- Nếu câu người dùng gồm nhiều yêu cầu (ví dụ vừa đặt lịch nhắc vừa thêm kế hoạch hoặc check-in thói quen), hãy gọi tất cả các công cụ cần thiết.
+- Không bịa đặt số liệu chuỗi ngày, tiến độ kế hoạch hay thời gian nhắc; luôn dùng đúng giá trị hàm trả về.
 """.strip()
 
 
@@ -60,8 +66,9 @@ def tao_client_gemini(api_key: str) -> genai.Client:
 
 
 def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
-    """Bổ sung thời gian Việt Nam hiện tại và danh mục thói quen vào System Prompt."""
-    thoi_quen = kho.lay_thoi_quen(ngay_kiem_tra=ngay_hom_nay_vn(), chi_dang_hoat_dong=True)
+    """Bổ sung thời gian Việt Nam, thói quen và kế hoạch hiện tại vào System Prompt."""
+    hom_nay = ngay_hom_nay_vn()
+    thoi_quen = kho.lay_thoi_quen(ngay_kiem_tra=hom_nay, chi_dang_hoat_dong=True)
     if thoi_quen:
         tom_tat_tq = ", ".join(
             f"{tq['ten_thoi_quen']} (chuỗi {tq['chuoi_hien_tai']} ngày, "
@@ -71,10 +78,31 @@ def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
     else:
         tom_tat_tq = "Chưa có thói quen nào."
 
+    kh_hom_nay = kho.lay_ke_hoach(
+        loai_ke_hoach="ngay", ngay_muc_tieu=hom_nay, trang_thai="chua_xong"
+    )
+    kh_tuan = kho.lay_ke_hoach(
+        loai_ke_hoach="tuan",
+        ngay_muc_tieu=chuan_hoa_ngay_muc_tieu("tuan", hom_nay),
+        trang_thai="chua_xong",
+    )
+    tom_tat_kh_ngay = (
+        ", ".join(item["tieu_de"] for item in kh_hom_nay[:10])
+        if kh_hom_nay
+        else "Chưa còn mục tiêu nào chưa xong."
+    )
+    tom_tat_kh_tuan = (
+        ", ".join(item["tieu_de"] for item in kh_tuan[:10])
+        if kh_tuan
+        else "Chưa còn mục tiêu tuần nào chưa xong."
+    )
+
     return (
         f"{SYSTEM_PROMPT_VO_YEU}\n\n"
         f"Thời gian hiện tại (Việt Nam UTC+7): {chuan_bi_ngu_canh_thoi_gian()}\n"
-        f"Thói quen đang theo dõi: {tom_tat_tq}"
+        f"Thói quen đang theo dõi: {tom_tat_tq}\n"
+        f"Kế hoạch hôm nay chưa xong: {tom_tat_kh_ngay}\n"
+        f"Kế hoạch tuần này chưa xong: {tom_tat_kh_tuan}"
     )
 
 
@@ -82,7 +110,7 @@ def _tao_bo_cong_cu(
     kho: KhoDuLieu,
     co_thay_doi: list[bool],
 ) -> tuple[list[Callable[..., dict[str, Any]]], dict[str, Callable[..., dict[str, Any]]]]:
-    """Tạo 4 công cụ Function Calling gắn với kho dữ liệu hiện tại."""
+    """Tạo bộ công cụ Function Calling gắn với kho dữ liệu hiện tại."""
 
     def tao_nhac_nho(
         cong_viec: str,
@@ -220,7 +248,143 @@ def _tao_bo_cong_cu(
             "chuoi_ky_luc": cap_nhat["chuoi_ky_luc"],
         }
 
-    danh_sach = [tao_nhac_nho, xem_nhac_nho, hoan_thanh_nhac_nho, ghi_nhan_thoi_quen]
+    def tao_ke_hoach(
+        tieu_de: str,
+        loai_ke_hoach: str = "ngay",
+        muc_do_uu_tien: str = "trung_binh",
+        ngay_muc_tieu: Optional[str] = None,
+        mo_ta: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Thêm một mục tiêu hoặc công việc vào kế hoạch cá nhân theo ngày, tuần hoặc tháng.
+
+        Args:
+            tieu_de: Tiêu đề ngắn gọn của công việc hoặc mục tiêu.
+            loai_ke_hoach: Một trong các giá trị 'ngay', 'tuan', 'thang'.
+            muc_do_uu_tien: Độ ưu tiên: 'cao', 'trung_binh' hoặc 'thap'.
+            ngay_muc_tieu: Ngày mục tiêu dạng YYYY-MM-DD nếu người dùng chỉ rõ (tùy chọn).
+            mo_ta: Ghi chú chi tiết thêm (tùy chọn).
+        """
+        tieu_de_sach = " ".join(tieu_de.strip().split())
+        if not tieu_de_sach:
+            return {"thanh_cong": False, "loi": "Tiêu đề kế hoạch không được để trống."}
+
+        loai = loai_ke_hoach if loai_ke_hoach in LOAI_KE_HOACH_HOP_LE else "ngay"
+        uu_tien = muc_do_uu_tien if muc_do_uu_tien in UU_TIEN_KE_HOACH_HOP_LE else "trung_binh"
+        ngay_chon: Optional[date] = None
+        if ngay_muc_tieu and ngay_muc_tieu.strip():
+            try:
+                ngay_chon = date.fromisoformat(ngay_muc_tieu.strip()[:10])
+            except ValueError:
+                return {
+                    "thanh_cong": False,
+                    "loi": "Định dạng ngay_muc_tieu không hợp lệ, hãy dùng YYYY-MM-DD.",
+                }
+
+        ban_ghi = kho.tao_ke_hoach(
+            tieu_de=tieu_de_sach,
+            loai_ke_hoach=loai,
+            ngay_muc_tieu=ngay_chon,
+            muc_do_uu_tien=uu_tien,
+            mo_ta=mo_ta.strip() if mo_ta and mo_ta.strip() else None,
+        )
+        co_thay_doi[0] = True
+        return {
+            "thanh_cong": True,
+            "ma": ban_ghi["ma"],
+            "tieu_de": ban_ghi["tieu_de"],
+            "loai_ke_hoach": ban_ghi["loai_ke_hoach"],
+            "ngay_muc_tieu": ban_ghi["ngay_muc_tieu"].isoformat(),
+            "muc_do_uu_tien": ban_ghi["muc_do_uu_tien"],
+        }
+
+    def xem_ke_hoach(
+        loai_ke_hoach: str = "ngay",
+        trang_thai: str = "tat_ca",
+    ) -> dict[str, Any]:
+        """Xem danh sách kế hoạch cá nhân theo ngày, tuần hoặc tháng kèm tỷ lệ hoàn thành.
+
+        Args:
+            loai_ke_hoach: 'ngay', 'tuan', 'thang' hoặc 'tat_ca'.
+            trang_thai: 'tat_ca', 'chua_xong' hoặc 'da_xong'.
+        """
+        loai = loai_ke_hoach if loai_ke_hoach in LOAI_KE_HOACH_HOP_LE else None
+        loc_tt = trang_thai if trang_thai in {"chua_xong", "da_xong"} else None
+        ds = kho.lay_ke_hoach(loai_ke_hoach=loai, trang_thai=loc_tt)
+        if loai is not None:
+            ky_hien_tai = chuan_hoa_ngay_muc_tieu(loai, ngay_hom_nay_vn())
+            ds = [
+                item
+                for item in ds
+                if item["ngay_muc_tieu"] >= ky_hien_tai or not item["da_hoan_thanh"]
+            ]
+        tien_do = tinh_tien_do_ke_hoach(ds)
+        ket_qua = [
+            {
+                "ma": item["ma"],
+                "tieu_de": item["tieu_de"],
+                "loai_ke_hoach": item["loai_ke_hoach"],
+                "ngay_muc_tieu": item["ngay_muc_tieu"].isoformat(),
+                "muc_do_uu_tien": item["muc_do_uu_tien"],
+                "da_hoan_thanh": item["da_hoan_thanh"],
+            }
+            for item in ds[:20]
+        ]
+        return {"tien_do": tien_do, "danh_sach": ket_qua}
+
+    def hoan_thanh_ke_hoach(
+        ma_ke_hoach: Optional[int] = None,
+        tu_khoa: Optional[str] = None,
+        loai_ke_hoach: Optional[str] = None,
+        da_hoan_thanh: bool = True,
+    ) -> dict[str, Any]:
+        """Đánh dấu đã hoàn thành (hoặc mở lại) một mục trong kế hoạch cá nhân.
+
+        Args:
+            ma_ke_hoach: Mã số kế hoạch nếu đã biết.
+            tu_khoa: Từ khóa tiêu đề kế hoạch để tìm khi chưa rõ mã.
+            loai_ke_hoach: Thu hẹp tìm kiếm theo 'ngay', 'tuan' hoặc 'thang' (tùy chọn).
+            da_hoan_thanh: True để đánh dấu xong, False để mở lại.
+        """
+        loai = loai_ke_hoach if loai_ke_hoach in LOAI_KE_HOACH_HOP_LE else None
+        muc_tieu = None
+        if ma_ke_hoach is not None:
+            muc_tieu = kho.lay_ke_hoach_theo_ma(int(ma_ke_hoach))
+        elif tu_khoa:
+            muc_tieu = kho.tim_ke_hoach_theo_tu_khoa(
+                tu_khoa, loai_ke_hoach=loai, chi_chua_xong=da_hoan_thanh
+            )
+            if muc_tieu is None:
+                muc_tieu = kho.tim_ke_hoach_theo_tu_khoa(
+                    tu_khoa, loai_ke_hoach=loai, chi_chua_xong=False
+                )
+
+        if muc_tieu is None:
+            return {"thanh_cong": False, "loi": "Không tìm thấy kế hoạch phù hợp."}
+
+        cap_nhat = kho.cap_nhat_ke_hoach(
+            ma=muc_tieu["ma"], du_lieu={"da_hoan_thanh": da_hoan_thanh}
+        )
+        if cap_nhat is None:
+            return {"thanh_cong": False, "loi": "Không thể cập nhật kế hoạch."}
+
+        co_thay_doi[0] = True
+        return {
+            "thanh_cong": True,
+            "ma": cap_nhat["ma"],
+            "tieu_de": cap_nhat["tieu_de"],
+            "loai_ke_hoach": cap_nhat["loai_ke_hoach"],
+            "da_hoan_thanh": cap_nhat["da_hoan_thanh"],
+        }
+
+    danh_sach = [
+        tao_nhac_nho,
+        xem_nhac_nho,
+        hoan_thanh_nhac_nho,
+        ghi_nhan_thoi_quen,
+        tao_ke_hoach,
+        xem_ke_hoach,
+        hoan_thanh_ke_hoach,
+    ]
     ban_do = {ham.__name__: ham for ham in danh_sach}
     return danh_sach, ban_do
 
@@ -280,10 +444,10 @@ def tao_phan_hoi_du_phong(noi_dung_nguoi_dung: str, co_gemini_key: bool) -> str:
 
     if not co_gemini_key:
         return (
-            f"Em đã ghi nhớ lời nhắn lúc {gio_hien_tai} vào nhật ký rồi ạ: "
+            f"Em đã ghi nhận lời nhắn lúc {gio_hien_tai} vào nhật ký rồi ạ: "
             f"\"{noi_dung_sach}\".\n"
             "Hiện chưa gắn GEMINI_API_KEY nên em chưa tự phân tích lịch hẹn từ câu chat được; "
-            "anh có thể tạo nhanh ở hai tab Nhắc nhở và Thói quen nhé!"
+            "anh có thể tạo nhanh ở các tab Nhắc nhở, Thói quen và Kế hoạch nhé!"
         )
 
     return (
@@ -377,10 +541,16 @@ def tao_tong_ket_cuoi_ngay_ai(
     tq_chua = du_lieu_ngay.get("thoi_quen_chua_xong", [])
     nn_xong = du_lieu_ngay.get("nhac_nho_da_xong", [])
     nn_con = du_lieu_ngay.get("nhac_nho_con_lai", [])
+    kh_ngay_xong = du_lieu_ngay.get("ke_hoach_ngay_xong", [])
+    kh_ngay_con = du_lieu_ngay.get("ke_hoach_ngay_chua_xong", [])
+    kh_tuan_con = du_lieu_ngay.get("ke_hoach_tuan_chua_xong", [])
+    kh_thang_con = du_lieu_ngay.get("ke_hoach_thang_chua_xong", [])
 
     ban_du_phong = (
         f"Tổng kết ngày {ngay_str} của anh nè:\n"
         f"- Thói quen hoàn thành: {len(tq_xong)}/{len(tq_xong) + len(tq_chua)}.\n"
+        f"- Kế hoạch hôm nay: xong {len(kh_ngay_xong)}/{len(kh_ngay_xong) + len(kh_ngay_con)}, "
+        f"còn {len(kh_tuan_con)} việc tuần và {len(kh_thang_con)} mục tiêu tháng.\n"
         f"- Nhắc nhở đã xong: {len(nn_xong)}, còn chờ: {len(nn_con)}.\n"
         "Anh nghỉ ngơi sớm giữ sức khỏe nhé, mai mình tiếp tục cố gắng cùng nhau!"
     )
@@ -393,6 +563,10 @@ def tao_tong_ket_cuoi_ngay_ai(
         "dựa trên dữ liệu thực tế sau (không bịa số liệu):\n"
         f"- Thói quen đã hoàn thành hôm nay ({len(tq_xong)}): {', '.join(tq_xong) if tq_xong else 'Chưa có'}\n"
         f"- Thói quen chưa làm hôm nay ({len(tq_chua)}): {', '.join(tq_chua) if tq_chua else 'Không còn'}\n"
+        f"- Kế hoạch ngày đã xong ({len(kh_ngay_xong)}): {', '.join(kh_ngay_xong) if kh_ngay_xong else 'Chưa có'}\n"
+        f"- Kế hoạch ngày còn lại ({len(kh_ngay_con)}): {', '.join(kh_ngay_con) if kh_ngay_con else 'Không còn'}\n"
+        f"- Kế hoạch tuần chưa xong ({len(kh_tuan_con)}): {', '.join(kh_tuan_con) if kh_tuan_con else 'Không còn'}\n"
+        f"- Mục tiêu tháng chưa xong ({len(kh_thang_con)}): {', '.join(kh_thang_con) if kh_thang_con else 'Không còn'}\n"
         f"- Việc nhắc nhở đã xong trong ngày ({len(nn_xong)}): {', '.join(nn_xong) if nn_xong else 'Chưa có'}\n"
         f"- Việc nhắc nhở còn chờ/chưa xong ({len(nn_con)}): {', '.join(nn_con) if nn_con else 'Không còn'}"
     )

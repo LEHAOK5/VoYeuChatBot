@@ -11,6 +11,7 @@ from may_chu.cau_hinh import (
     ngay_hom_nay_vn,
 )
 from may_chu.dich_vu.gui_thong_bao import gui_web_push_hang_loat
+from may_chu.dich_vu.ke_hoach_helper import chuan_hoa_ngay_muc_tieu
 from may_chu.dich_vu.xu_ly_ai import tao_tong_ket_cuoi_ngay_ai
 from may_chu.ket_noi_csdl import KhoDuLieu
 
@@ -148,12 +149,30 @@ def thuc_hien_tong_ket_ngay(
         elif nn["trang_thai"] in ("cho_nhac", "da_gui", "hoan") and ngay_nhac <= hom_nay:
             nhac_nho_con_lai.append(nn["cong_viec"])
 
+    ds_kh_ngay = kho.lay_ke_hoach(loai_ke_hoach="ngay", ngay_muc_tieu=hom_nay)
+    ds_kh_tuan = kho.lay_ke_hoach(
+        loai_ke_hoach="tuan",
+        ngay_muc_tieu=chuan_hoa_ngay_muc_tieu("tuan", hom_nay),
+        trang_thai="chua_xong",
+    )
+    ds_kh_thang = kho.lay_ke_hoach(
+        loai_ke_hoach="thang",
+        ngay_muc_tieu=chuan_hoa_ngay_muc_tieu("thang", hom_nay),
+        trang_thai="chua_xong",
+    )
+
     du_lieu_ngay = {
         "ngay": hom_nay.strftime("%d/%m/%Y"),
         "thoi_quen_hoan_thanh": thoi_quen_hoan_thanh,
         "thoi_quen_chua_xong": thoi_quen_chua_xong,
         "nhac_nho_da_xong": nhac_nho_da_xong,
         "nhac_nho_con_lai": nhac_nho_con_lai,
+        "ke_hoach_ngay_xong": [kh["tieu_de"] for kh in ds_kh_ngay if kh["da_hoan_thanh"]],
+        "ke_hoach_ngay_chua_xong": [
+            kh["tieu_de"] for kh in ds_kh_ngay if not kh["da_hoan_thanh"]
+        ],
+        "ke_hoach_tuan_chua_xong": [kh["tieu_de"] for kh in ds_kh_tuan],
+        "ke_hoach_thang_chua_xong": [kh["tieu_de"] for kh in ds_kh_thang],
     }
 
     noi_dung_tong_ket = tao_tong_ket_cuoi_ngay_ai(

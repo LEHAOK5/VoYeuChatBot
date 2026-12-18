@@ -55,13 +55,18 @@ def tao_thoi_quen_moi(
     kho: KhoDuLieu = Depends(lay_kho_du_lieu),
 ):
     """Thêm thói quen mới cần theo dõi."""
-    ten = du_lieu.ten_thoi_quen.strip()
+    ten = " ".join(du_lieu.ten_thoi_quen.strip().split())
     if not ten:
         raise HTTPException(
             status_code=getattr(
                 status, "HTTP_422_UNPROCESSABLE_CONTENT", status.HTTP_422_UNPROCESSABLE_ENTITY
             ),
             detail="Tên thói quen không được để trống.",
+        )
+    if kho.tim_thoi_quen_trung_ten(ten) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Thói quen '{ten}' đã tồn tại.",
         )
     return kho.tao_thoi_quen(ten_thoi_quen=ten, muc_tieu_ngay=du_lieu.muc_tieu_ngay)
 
@@ -86,3 +91,17 @@ def check_in_thoi_quen(
             detail="Không tìm thấy thói quen.",
         )
     return ket_qua
+
+
+@router.delete("/{ma}")
+def xoa_thoi_quen_theo_ma(
+    ma: int,
+    kho: KhoDuLieu = Depends(lay_kho_du_lieu),
+):
+    """Xóa một thói quen và lịch sử check-in liên quan theo mã."""
+    if not kho.xoa_thoi_quen(ma):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy thói quen để xóa.",
+        )
+    return {"da_xoa": True, "ma": ma}

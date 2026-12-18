@@ -8,7 +8,16 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 
 from may_chu.cau_hinh import chuan_hoa_gio_vn, gio_hien_tai_vn, lay_cai_dat, ngay_hom_nay_vn
+from may_chu.dich_vu.ke_hoach_helper import chuan_hoa_ngay_muc_tieu, sap_xep_ke_hoach
 from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
+
+_COT_KE_HOACH = (
+    "ma, tieu_de, mo_ta, loai_ke_hoach, ngay_muc_tieu, "
+    "muc_do_uu_tien, da_hoan_thanh, thoi_gian_hoan_thanh, thoi_gian_tao"
+)
+_TRUONG_CAP_NHAT_KE_HOACH = frozenset(
+    {"tieu_de", "mo_ta", "loai_ke_hoach", "ngay_muc_tieu", "muc_do_uu_tien", "da_hoan_thanh"}
+)
 
 
 def _chuyen_ngay(gia_tri: Any) -> date:
@@ -24,6 +33,54 @@ def _chuyen_thoi_gian(gia_tri: Any) -> datetime:
         return chuan_hoa_gio_vn(gia_tri)
     chuoi = str(gia_tri).replace("Z", "+00:00")
     return chuan_hoa_gio_vn(datetime.fromisoformat(chuoi))
+
+
+def _chuan_hoa_chuoi_tim(gia_tri: str) -> str:
+    return " ".join(gia_tri.strip().casefold().split())
+
+
+def _tim_ban_ghi_theo_tu_khoa(
+    danh_sach: list[dict[str, Any]], khoa_truong: str, tu_khoa: str
+) -> Optional[dict[str, Any]]:
+    muc_tieu = _chuan_hoa_chuoi_tim(tu_khoa)
+    if not muc_tieu:
+        return None
+    for item in danh_sach:
+        if _chuan_hoa_chuoi_tim(str(item[khoa_truong])) == muc_tieu:
+            return item
+    for item in danh_sach:
+        gia_tri = _chuan_hoa_chuoi_tim(str(item[khoa_truong]))
+        if muc_tieu in gia_tri or gia_tri in muc_tieu:
+            return item
+    return None
+
+
+def _chuan_hoa_ke_hoach(row: dict[str, Any]) -> dict[str, Any]:
+    """Chuẩn hóa kiểu dữ liệu ngày/giờ cho một bản ghi kế hoạch."""
+    item = dict(row)
+    item["ngay_muc_tieu"] = _chuyen_ngay(item["ngay_muc_tieu"])
+    if item.get("thoi_gian_hoan_thanh") is not None:
+        item["thoi_gian_hoan_thanh"] = _chuyen_thoi_gian(item["thoi_gian_hoan_thanh"])
+    item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+    item["da_hoan_thanh"] = bool(item.get("da_hoan_thanh", False))
+    return item
+
+
+def _tinh_truong_cap_nhat_ke_hoach(
+    hien_co: dict[str, Any], du_lieu: dict[str, Any]
+) -> dict[str, Any]:
+    """Tính tập trường cập nhật hợp lệ và đồng bộ ngày mục tiêu/thời gian hoàn thành."""
+    cap_nhat = {k: v for k, v in du_lieu.items() if k in _TRUONG_CAP_NHAT_KE_HOACH}
+    if "loai_ke_hoach" in cap_nhat or "ngay_muc_tieu" in cap_nhat:
+        loai_moi = str(cap_nhat.get("loai_ke_hoach") or hien_co["loai_ke_hoach"])
+        ngay_moi = cap_nhat.get("ngay_muc_tieu", hien_co["ngay_muc_tieu"])
+        cap_nhat["loai_ke_hoach"] = loai_moi
+        cap_nhat["ngay_muc_tieu"] = chuan_hoa_ngay_muc_tieu(loai_moi, ngay_moi)
+    if "da_hoan_thanh" in cap_nhat:
+        da_xong = bool(cap_nhat["da_hoan_thanh"])
+        cap_nhat["da_hoan_thanh"] = da_xong
+        cap_nhat["thoi_gian_hoan_thanh"] = gio_hien_tai_vn() if da_xong else None
+    return cap_nhat
 
 
 class KhoDuLieu(ABC):
@@ -77,6 +134,38 @@ class KhoDuLieu(ABC):
     ) -> Optional[dict[str, Any]]: ...
 
     @abstractmethod
+    def xoa_thoi_quen(self, ma: int) -> bool: ...
+
+    @abstractmethod
+    def lay_ke_hoach(
+        self,
+        loai_ke_hoach: Optional[str] = None,
+        ngay_muc_tieu: Optional[date] = None,
+        trang_thai: Optional[str] = None,
+    ) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    def lay_ke_hoach_theo_ma(self, ma: int) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def tao_ke_hoach(
+        self,
+        tieu_de: str,
+        loai_ke_hoach: str = "ngay",
+        ngay_muc_tieu: Optional[date] = None,
+        muc_do_uu_tien: str = "trung_binh",
+        mo_ta: Optional[str] = None,
+    ) -> dict[str, Any]: ...
+
+    @abstractmethod
+    def cap_nhat_ke_hoach(
+        self, ma: int, du_lieu: dict[str, Any]
+    ) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def xoa_ke_hoach(self, ma: int) -> bool: ...
+
+    @abstractmethod
     def luu_thiet_bi_thong_bao(
         self,
         dia_chi_push: str,
@@ -101,37 +190,37 @@ class KhoDuLieu(ABC):
 
     def tim_thoi_quen_theo_ten(self, ten_thoi_quen: str) -> Optional[dict[str, Any]]:
         """Tìm thói quen đang hoạt động khớp theo tên (ưu tiên khớp chính xác, rồi chứa từ khóa)."""
-        muc_tieu = " ".join(ten_thoi_quen.strip().casefold().split())
+        danh_sach = self.lay_thoi_quen(ngay_kiem_tra=ngay_hom_nay_vn(), chi_dang_hoat_dong=True)
+        return _tim_ban_ghi_theo_tu_khoa(danh_sach, "ten_thoi_quen", ten_thoi_quen)
+
+    def tim_thoi_quen_trung_ten(self, ten_thoi_quen: str) -> Optional[dict[str, Any]]:
+        """Kiểm tra xem đã có thói quen trùng tên chính xác hay chưa."""
+        muc_tieu = _chuan_hoa_chuoi_tim(ten_thoi_quen)
         if not muc_tieu:
             return None
         danh_sach = self.lay_thoi_quen(ngay_kiem_tra=ngay_hom_nay_vn(), chi_dang_hoat_dong=True)
-        for item in danh_sach:
-            ten_item = " ".join(str(item["ten_thoi_quen"]).strip().casefold().split())
-            if ten_item == muc_tieu:
-                return item
-        for item in danh_sach:
-            ten_item = " ".join(str(item["ten_thoi_quen"]).strip().casefold().split())
-            if muc_tieu in ten_item or ten_item in muc_tieu:
-                return item
-        return None
+        return next(
+            (item for item in danh_sach if _chuan_hoa_chuoi_tim(str(item["ten_thoi_quen"])) == muc_tieu),
+            None,
+        )
 
     def tim_nhac_nho_theo_tu_khoa(
         self, tu_khoa: str, trang_thai: Optional[str] = "cho_nhac"
     ) -> Optional[dict[str, Any]]:
         """Tìm nhắc nhở khớp theo từ khóa trong công việc."""
-        muc_tieu = " ".join(tu_khoa.strip().casefold().split())
-        if not muc_tieu:
-            return None
         danh_sach = self.lay_nhac_nho(trang_thai=trang_thai)
-        for item in danh_sach:
-            cv = " ".join(str(item["cong_viec"]).strip().casefold().split())
-            if cv == muc_tieu:
-                return item
-        for item in danh_sach:
-            cv = " ".join(str(item["cong_viec"]).strip().casefold().split())
-            if muc_tieu in cv or cv in muc_tieu:
-                return item
-        return None
+        return _tim_ban_ghi_theo_tu_khoa(danh_sach, "cong_viec", tu_khoa)
+
+    def tim_ke_hoach_theo_tu_khoa(
+        self,
+        tu_khoa: str,
+        loai_ke_hoach: Optional[str] = None,
+        chi_chua_xong: bool = True,
+    ) -> Optional[dict[str, Any]]:
+        """Tìm kế hoạch khớp theo từ khóa trong tiêu đề."""
+        trang_thai = "chua_xong" if chi_chua_xong else None
+        danh_sach = self.lay_ke_hoach(loai_ke_hoach=loai_ke_hoach, trang_thai=trang_thai)
+        return _tim_ban_ghi_theo_tu_khoa(danh_sach, "tieu_de", tu_khoa)
 
 
 class KhoPostgres(KhoDuLieu):
@@ -380,6 +469,96 @@ class KhoPostgres(KhoDuLieu):
                     return cap_nhat
         finally:
             conn.close()
+
+    def xoa_thoi_quen(self, ma: int) -> bool:
+        row = self._thuc_thi(
+            "DELETE FROM public.thoi_quen WHERE ma = %s RETURNING ma",
+            (ma,),
+            lay_mot=True,
+        )
+        return row is not None
+
+    def lay_ke_hoach(
+        self,
+        loai_ke_hoach: Optional[str] = None,
+        ngay_muc_tieu: Optional[date] = None,
+        trang_thai: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        dieu_kien: list[str] = []
+        tham_so: list[Any] = []
+        if loai_ke_hoach:
+            dieu_kien.append("loai_ke_hoach = %s")
+            tham_so.append(loai_ke_hoach)
+        if ngay_muc_tieu is not None:
+            dieu_kien.append("ngay_muc_tieu = %s")
+            tham_so.append(ngay_muc_tieu)
+        if trang_thai == "chua_xong":
+            dieu_kien.append("da_hoan_thanh = FALSE")
+        elif trang_thai == "da_xong":
+            dieu_kien.append("da_hoan_thanh = TRUE")
+
+        where_sql = f"WHERE {' AND '.join(dieu_kien)}" if dieu_kien else ""
+        rows = self._thuc_thi(
+            f"SELECT {_COT_KE_HOACH} FROM public.ke_hoach {where_sql}",
+            tuple(tham_so),
+        )
+        return sap_xep_ke_hoach([_chuan_hoa_ke_hoach(r) for r in (rows or [])])
+
+    def lay_ke_hoach_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        row = self._thuc_thi(
+            f"SELECT {_COT_KE_HOACH} FROM public.ke_hoach WHERE ma = %s",
+            (ma,),
+            lay_mot=True,
+        )
+        return _chuan_hoa_ke_hoach(row) if row else None
+
+    def tao_ke_hoach(
+        self,
+        tieu_de: str,
+        loai_ke_hoach: str = "ngay",
+        ngay_muc_tieu: Optional[date] = None,
+        muc_do_uu_tien: str = "trung_binh",
+        mo_ta: Optional[str] = None,
+    ) -> dict[str, Any]:
+        ngay_chuan = chuan_hoa_ngay_muc_tieu(loai_ke_hoach, ngay_muc_tieu)
+        row = self._thuc_thi(
+            f"""
+            INSERT INTO public.ke_hoach
+                (tieu_de, mo_ta, loai_ke_hoach, ngay_muc_tieu, muc_do_uu_tien)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING {_COT_KE_HOACH}
+            """,
+            (tieu_de, mo_ta, loai_ke_hoach, ngay_chuan, muc_do_uu_tien),
+            lay_mot=True,
+        )
+        assert row is not None
+        return _chuan_hoa_ke_hoach(row)
+
+    def cap_nhat_ke_hoach(
+        self, ma: int, du_lieu: dict[str, Any]
+    ) -> Optional[dict[str, Any]]:
+        hien_co = self.lay_ke_hoach_theo_ma(ma)
+        if hien_co is None:
+            return None
+        truong_moi = _tinh_truong_cap_nhat_ke_hoach(hien_co, du_lieu)
+        if not truong_moi:
+            return hien_co
+        cot_set = ", ".join(f"{cot} = %s" for cot in truong_moi)
+        tham_so = (*truong_moi.values(), ma)
+        row = self._thuc_thi(
+            f"UPDATE public.ke_hoach SET {cot_set} WHERE ma = %s RETURNING {_COT_KE_HOACH}",
+            tham_so,
+            lay_mot=True,
+        )
+        return _chuan_hoa_ke_hoach(row) if row else None
+
+    def xoa_ke_hoach(self, ma: int) -> bool:
+        row = self._thuc_thi(
+            "DELETE FROM public.ke_hoach WHERE ma = %s RETURNING ma",
+            (ma,),
+            lay_mot=True,
+        )
+        return row is not None
 
     def luu_thiet_bi_thong_bao(
         self,
@@ -656,6 +835,83 @@ class KhoSupabase(KhoDuLieu):
         item["da_hoan_thanh_hom_nay"] = da_hoan_thanh
         return item
 
+    def xoa_thoi_quen(self, ma: int) -> bool:
+        res = self._client.table("thoi_quen").delete().eq("ma", ma).execute()
+        return bool(res.data)
+
+    def lay_ke_hoach(
+        self,
+        loai_ke_hoach: Optional[str] = None,
+        ngay_muc_tieu: Optional[date] = None,
+        trang_thai: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        q = self._client.table("ke_hoach").select(_COT_KE_HOACH)
+        if loai_ke_hoach:
+            q = q.eq("loai_ke_hoach", loai_ke_hoach)
+        if ngay_muc_tieu is not None:
+            q = q.eq("ngay_muc_tieu", ngay_muc_tieu.isoformat())
+        if trang_thai == "chua_xong":
+            q = q.eq("da_hoan_thanh", False)
+        elif trang_thai == "da_xong":
+            q = q.eq("da_hoan_thanh", True)
+        res = q.execute()
+        return sap_xep_ke_hoach([_chuan_hoa_ke_hoach(r) for r in (res.data or [])])
+
+    def lay_ke_hoach_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        res = (
+            self._client.table("ke_hoach")
+            .select(_COT_KE_HOACH)
+            .eq("ma", ma)
+            .limit(1)
+            .execute()
+        )
+        return _chuan_hoa_ke_hoach(res.data[0]) if res.data else None
+
+    def tao_ke_hoach(
+        self,
+        tieu_de: str,
+        loai_ke_hoach: str = "ngay",
+        ngay_muc_tieu: Optional[date] = None,
+        muc_do_uu_tien: str = "trung_binh",
+        mo_ta: Optional[str] = None,
+    ) -> dict[str, Any]:
+        ngay_chuan = chuan_hoa_ngay_muc_tieu(loai_ke_hoach, ngay_muc_tieu)
+        res = (
+            self._client.table("ke_hoach")
+            .insert(
+                {
+                    "tieu_de": tieu_de,
+                    "mo_ta": mo_ta,
+                    "loai_ke_hoach": loai_ke_hoach,
+                    "ngay_muc_tieu": ngay_chuan.isoformat(),
+                    "muc_do_uu_tien": muc_do_uu_tien,
+                }
+            )
+            .execute()
+        )
+        return _chuan_hoa_ke_hoach(res.data[0])
+
+    def cap_nhat_ke_hoach(
+        self, ma: int, du_lieu: dict[str, Any]
+    ) -> Optional[dict[str, Any]]:
+        hien_co = self.lay_ke_hoach_theo_ma(ma)
+        if hien_co is None:
+            return None
+        truong_moi = _tinh_truong_cap_nhat_ke_hoach(hien_co, du_lieu)
+        if not truong_moi:
+            return hien_co
+        du_lieu_gui: dict[str, Any] = {}
+        for k, v in truong_moi.items():
+            du_lieu_gui[k] = v.isoformat() if isinstance(v, (date, datetime)) else v
+        res = self._client.table("ke_hoach").update(du_lieu_gui).eq("ma", ma).execute()
+        if not res.data:
+            return None
+        return _chuan_hoa_ke_hoach(res.data[0])
+
+    def xoa_ke_hoach(self, ma: int) -> bool:
+        res = self._client.table("ke_hoach").delete().eq("ma", ma).execute()
+        return bool(res.data)
+
     def luu_thiet_bi_thong_bao(
         self,
         dia_chi_push: str,
@@ -747,8 +1003,15 @@ class KhoTamCucBo(KhoDuLieu):
         self._nhac_nho: list[dict[str, Any]] = []
         self._thoi_quen: list[dict[str, Any]] = []
         self._nhat_ky: dict[tuple[int, date], dict[str, Any]] = {}
+        self._ke_hoach: list[dict[str, Any]] = []
         self._thiet_bi: dict[str, dict[str, Any]] = {}
-        self._dem = {"tin_nhan": 0, "nhac_nho": 0, "thoi_quen": 0, "thiet_bi": 0}
+        self._dem = {
+            "tin_nhan": 0,
+            "nhac_nho": 0,
+            "thoi_quen": 0,
+            "ke_hoach": 0,
+            "thiet_bi": 0,
+        }
 
     def _ma_ke_tiep(self, bang: str) -> int:
         self._dem[bang] += 1
@@ -873,6 +1136,79 @@ class KhoTamCucBo(KhoDuLieu):
         ban_sao = dict(thoi_quen)
         ban_sao["da_hoan_thanh_hom_nay"] = da_hoan_thanh
         return ban_sao
+
+    def xoa_thoi_quen(self, ma: int) -> bool:
+        for i, item in enumerate(self._thoi_quen):
+            if item["ma"] == ma:
+                self._thoi_quen.pop(i)
+                for khoa in [k for k in self._nhat_ky if k[0] == ma]:
+                    del self._nhat_ky[khoa]
+                return True
+        return False
+
+    def lay_ke_hoach(
+        self,
+        loai_ke_hoach: Optional[str] = None,
+        ngay_muc_tieu: Optional[date] = None,
+        trang_thai: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        ket_qua = []
+        for item in self._ke_hoach:
+            if loai_ke_hoach and item["loai_ke_hoach"] != loai_ke_hoach:
+                continue
+            if ngay_muc_tieu is not None and item["ngay_muc_tieu"] != ngay_muc_tieu:
+                continue
+            if trang_thai == "chua_xong" and item["da_hoan_thanh"]:
+                continue
+            if trang_thai == "da_xong" and not item["da_hoan_thanh"]:
+                continue
+            ket_qua.append(_chuan_hoa_ke_hoach(item))
+        return sap_xep_ke_hoach(ket_qua)
+
+    def lay_ke_hoach_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        for item in self._ke_hoach:
+            if item["ma"] == ma:
+                return _chuan_hoa_ke_hoach(item)
+        return None
+
+    def tao_ke_hoach(
+        self,
+        tieu_de: str,
+        loai_ke_hoach: str = "ngay",
+        ngay_muc_tieu: Optional[date] = None,
+        muc_do_uu_tien: str = "trung_binh",
+        mo_ta: Optional[str] = None,
+    ) -> dict[str, Any]:
+        item = {
+            "ma": self._ma_ke_tiep("ke_hoach"),
+            "tieu_de": tieu_de,
+            "mo_ta": mo_ta,
+            "loai_ke_hoach": loai_ke_hoach,
+            "ngay_muc_tieu": chuan_hoa_ngay_muc_tieu(loai_ke_hoach, ngay_muc_tieu),
+            "muc_do_uu_tien": muc_do_uu_tien,
+            "da_hoan_thanh": False,
+            "thoi_gian_hoan_thanh": None,
+            "thoi_gian_tao": gio_hien_tai_vn(),
+        }
+        self._ke_hoach.append(item)
+        return _chuan_hoa_ke_hoach(item)
+
+    def cap_nhat_ke_hoach(
+        self, ma: int, du_lieu: dict[str, Any]
+    ) -> Optional[dict[str, Any]]:
+        for item in self._ke_hoach:
+            if item["ma"] == ma:
+                truong_moi = _tinh_truong_cap_nhat_ke_hoach(item, du_lieu)
+                item.update(truong_moi)
+                return _chuan_hoa_ke_hoach(item)
+        return None
+
+    def xoa_ke_hoach(self, ma: int) -> bool:
+        for i, item in enumerate(self._ke_hoach):
+            if item["ma"] == ma:
+                self._ke_hoach.pop(i)
+                return True
+        return False
 
     def luu_thiet_bi_thong_bao(
         self,

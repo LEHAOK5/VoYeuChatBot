@@ -56,6 +56,23 @@ create table if not exists public.thiet_bi_thong_bao (
     thoi_gian_tao timestamptz not null default now()
 );
 
+create table if not exists public.ke_hoach (
+    ma bigserial primary key,
+    tieu_de text not null,
+    mo_ta text,
+    loai_ke_hoach text not null default 'ngay'
+        check (loai_ke_hoach in ('ngay', 'tuan', 'thang')),
+    ngay_muc_tieu date not null,
+    muc_do_uu_tien text not null default 'trung_binh'
+        check (muc_do_uu_tien in ('cao', 'trung_binh', 'thap')),
+    da_hoan_thanh boolean not null default false,
+    thoi_gian_hoan_thanh timestamptz,
+    thoi_gian_tao timestamptz not null default now()
+);
+
+create index if not exists idx_ke_hoach_loai_ngay
+    on public.ke_hoach (loai_ke_hoach, ngay_muc_tieu, da_hoan_thanh);
+
 -- Bật RLS để khóa truy cập công khai từ anon key phía trình duyệt;
 -- Kết nối Backend (Service Role / chủ bảng postgres) vẫn đọc ghi bình thường.
 alter table public.tin_nhan enable row level security;
@@ -63,3 +80,4 @@ alter table public.nhac_nho enable row level security;
 alter table public.thoi_quen enable row level security;
 alter table public.nhat_ky_thoi_quen enable row level security;
 alter table public.thiet_bi_thong_bao enable row level security;
+alter table public.ke_hoach enable row level security;
