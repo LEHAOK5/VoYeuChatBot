@@ -1438,8 +1438,21 @@ def test_nhip_tim_cron_va_nhac_tre_gio_goc(
     assert tt_sau.json()["dang_hoat_dong"] is True
     assert tt_sau.json()["lan_quet_gan_nhat"] is not None
 
-    # Kiểm tra có giao diện hiển thị trạng thái cron & workflow GitHub Actions
+    # Kiểm tra giao diện hiển thị trạng thái Apps Script & không còn cron-job.org
     index_html = (THU_MUC_GOC / "giao_dien" / "index.html").read_text(encoding="utf-8")
+    dang_ky_js = (THU_MUC_GOC / "giao_dien" / "ma_nguon" / "dang_ky_thong_bao.js").read_text(
+        encoding="utf-8"
+    )
+    readme_md = (THU_MUC_GOC / "README.md").read_text(encoding="utf-8")
+    lich_py = (THU_MUC_GOC / "may_chu" / "tuyen_duong" / "lich_tu_dong.py").read_text(
+        encoding="utf-8"
+    )
+
     assert "cd-trang-thai-cron" in index_html
-    assert (THU_MUC_GOC / ".github" / "workflows" / "quet_nhac_hen.yml").exists()
+    assert "cron-job" not in index_html
+    assert "cron-job" not in dang_ky_js
+    assert "cron-job" not in readme_md
+    assert "cron-job" not in lich_py
+    assert "script.google.com" in index_html
+    assert (THU_MUC_GOC / "cong_cu" / "google_apps_script_cron.gs").exists()
     cau_hinh.lay_cai_dat.cache_clear()

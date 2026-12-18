@@ -303,7 +303,7 @@ export function khoiTaoDangKyThongBao({
       } else {
         trangThaiCronEl.textContent = tt?.lan_quet_gan_nhat
           ? "Tạm gián đoạn (chỉ báo khi đang mở app)"
-          : "Chưa bật Cron 1 phút (hiện chỉ báo khi mở app)";
+          : "Chưa bật Google Apps Script 1 phút (chỉ báo khi mở app)";
         trangThaiCronEl.className = "text-[11px] font-medium text-amber-600";
         if (huongDanCronEl) huongDanCronEl.classList.remove("hidden");
       }
@@ -315,11 +315,27 @@ export function khoiTaoDangKyThongBao({
 
   if (nutChepCronEl) {
     nutChepCronEl.addEventListener("click", async () => {
+      const endpointQuet = `${window.location.origin}/api/lich-tu-dong/quet-nhac-nho`;
+      const khoaHienThi =
+        duongDanCronHienTai.includes("?key=") && !duongDanCronHienTai.includes("DIEN_CRON_SECRET")
+          ? duongDanCronHienTai.split("?key=")[1]
+          : "DIEN_CRON_SECRET_CUA_BAN";
+      const maAppsScript = [
+        "function quetNhacHenVoYeu() {",
+        `  var URL_API = "${endpointQuet}";`,
+        `  var CRON_SECRET = "${khoaHienThi}";`,
+        "  UrlFetchApp.fetch(URL_API, {",
+        '    method: "get",',
+        '    headers: { Authorization: "Bearer " + CRON_SECRET },',
+        "    muteHttpExceptions: true,",
+        "  });",
+        "}",
+      ].join("\n");
       try {
-        await navigator.clipboard.writeText(duongDanCronHienTai);
-        hienThongBao("Đã chép link Cron! Hãy dán vào lịch 1 phút trên cron-job.org.");
+        await navigator.clipboard.writeText(maAppsScript);
+        hienThongBao("Đã chép mã Google Apps Script! Hãy dán vào script.google.com.");
       } catch (_) {
-        hienThongBao(`Link Cron: ${duongDanCronHienTai}`);
+        hienThongBao(`Endpoint quét: ${endpointQuet}`);
       }
     });
   }

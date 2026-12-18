@@ -20,7 +20,8 @@ BotChatAi/
 ├── .env.example                     # Mẫu biến môi trường
 ├── cong_cu/
 │   ├── tao_icon_badge.py            # Sinh badge thông báo Android nền trong suốt từ icon gốc
-│   └── tao_khoa_vapid.py            # Tiện ích sinh VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET
+│   ├── tao_khoa_vapid.py            # Tiện ích sinh VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET
+│   └── google_apps_script_cron.gs   # Mã Google Apps Script quét mỗi 1 phút miễn phí bằng Gmail
 ├── csdl/
 │   └── khoi_tao_supabase.sql        # Lệnh SQL tạo 7 bảng tiếng Việt trên Supabase
 ├── api/
@@ -70,10 +71,9 @@ BotChatAi/
    - `DATABASE_URL` (hoặc `SUPABASE_URL` + `SUPABASE_KEY`)
    - `GEMINI_API_KEY` và `GEMINI_MODEL=gemini-3.5-flash-lite`
    - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_EMAIL`
-   - `CRON_SECRET` (dùng chung cho Vercel Cron và `cron-job.org`)
+   - `CRON_SECRET` (dùng chung cho Vercel Cron và Google Apps Script)
    - `MA_PIN_CA_NHAN` (nên đặt mật khẩu/PIN riêng trước khi public)
-3. Trên **cron-job.org**, tạo lịch gọi mỗi **1 phút** tới:
-   `https://<ten-mien-vercel>/api/lich-tu-dong/quet-nhac-nho?key=<CRON_SECRET>`
+3. Trên **Google Apps Script** (`https://script.google.com`), tạo dự án bằng Gmail cá nhân với mã mẫu trong `cong_cu/google_apps_script_cron.gs` và đặt Trigger **Time-driven -> Minutes timer -> Every minute** gọi mỗi **1 phút** tới `https://<ten-mien-vercel>/api/lich-tu-dong/quet-nhac-nho`.
 4. **Vercel Cron** trong `vercel.json` tự động gọi:
    - `/api/lich-tu-dong/thoi-tiet-sang` lúc `0 23 * * *` (06:00 VN hằng ngày)
    - `/api/lich-tu-dong/gom-ke-hoach?buoi=sang` lúc `0 1 * * *` (08:00 VN hằng ngày)

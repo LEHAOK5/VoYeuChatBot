@@ -1,4 +1,4 @@
-"""Tuyến đường lập lịch tự động (Vercel Cron & cron-job.org cho Giai đoạn 4)."""
+"""Tuyến đường lập lịch tự động (Vercel Cron & Google Apps Script 1 phút/lần)."""
 
 import hmac
 from typing import Optional
