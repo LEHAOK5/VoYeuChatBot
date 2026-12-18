@@ -51,6 +51,8 @@ def gui_web_push_hang_loat(
     ma_nhac_nho: Optional[int] = None,
     url: str = "/",
     webpush_fn: Optional[Callable[..., Any]] = None,
+    ma_ke_hoach: Optional[int] = None,
+    loai_thong_bao: Optional[str] = None,
 ) -> dict[str, Any]:
     """Gửi thông báo đẩy Web Push tới toàn bộ thiết bị đã đăng ký và dọn thiết bị 404/410."""
     danh_sach_thiet_bi = kho.lay_thiet_bi_thong_bao()
@@ -74,15 +76,18 @@ def gui_web_push_hang_loat(
             "thong_bao": "Chưa có thiết bị nào đăng ký nhận thông báo.",
         }
 
-    payload = json.dumps(
-        {
-            "tieu_de": tieu_de,
-            "noi_dung": noi_dung,
-            "url": url,
-            "ma_nhac_nho": ma_nhac_nho,
-        },
-        ensure_ascii=False,
-    )
+    payload_dict: dict[str, Any] = {
+        "tieu_de": tieu_de,
+        "noi_dung": noi_dung,
+        "url": url,
+        "ma_nhac_nho": ma_nhac_nho,
+    }
+    if ma_ke_hoach is not None:
+        payload_dict["ma_ke_hoach"] = ma_ke_hoach
+    if loai_thong_bao:
+        payload_dict["loai_thong_bao"] = loai_thong_bao
+
+    payload = json.dumps(payload_dict, ensure_ascii=False)
     sub_claim = _chuan_hoa_vapid_sub(email)
     goi_webpush = webpush_fn or webpush
 

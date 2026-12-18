@@ -3,6 +3,7 @@
 import {
   dangKyThietBiThongBao,
   guiThongBaoThuNghiem,
+  kiemTraKeHoachThongMinh,
   kiemTraNhacNhoDenHan,
   layKhoaCongKhaiThongBao,
 } from "./giao_tiep_api.js";
@@ -46,6 +47,7 @@ export function khoiTaoDangKyThongBao({
   khiCoNhacNhoDenHan,
   khiThuChuong,
   khiCanMoTab,
+  khiCoDoiKeHoach,
 }) {
   const nutThongBao = document.getElementById("nut-bat-thong-bao");
   const chamThongBao = document.getElementById("cham-trang-thai-thong-bao");
@@ -77,10 +79,20 @@ export function khoiTaoDangKyThongBao({
         try {
           const urlDich = new URL(duLieu.url || "/", window.location.origin);
           const tab = urlDich.searchParams.get("tab");
+          const doiKh = urlDich.searchParams.get("doi_kh");
           if (tab) khiCanMoTab(tab);
+          if (doiKh && typeof khiCoDoiKeHoach === "function") {
+            khiCoDoiKeHoach(Number(doiKh));
+          }
         } catch (_) {
           // Bỏ qua URL không hợp lệ
         }
+      } else if (
+        duLieu.loai === "mo_doi_ke_hoach" &&
+        duLieu.ma &&
+        typeof khiCoDoiKeHoach === "function"
+      ) {
+        khiCoDoiKeHoach(Number(duLieu.ma));
       }
     });
   }
@@ -217,7 +229,11 @@ export function khoiTaoDangKyThongBao({
 
   async function kiemTraDenHanNgay() {
     try {
-      const ketQua = await kiemTraNhacNhoDenHan();
+      const [kqNhacRes, kqKeHoachRes] = await Promise.allSettled([
+        kiemTraNhacNhoDenHan(),
+        kiemTraKeHoachThongMinh(),
+      ]);
+      const ketQua = kqNhacRes.status === "fulfilled" ? kqNhacRes.value : null;
       if (ketQua && ketQua.so_nhac_nho_den_han > 0) {
         if (
           Array.isArray(ketQua.danh_sach_den_han) &&
@@ -229,6 +245,18 @@ export function khoiTaoDangKyThongBao({
         if (typeof khiCoCapNhatNhacNho === "function") {
           await khiCoCapNhatNhacNho();
         }
+      }
+
+      const khInfo = kqKeHoachRes.status === "fulfilled" ? kqKeHoachRes.value : null;
+      const coNhacKh =
+        (khInfo?.theo_gio?.so_nhac_mo_man || 0) > 0 ||
+        (khInfo?.theo_gio?.so_nhac_het_gio || 0) > 0 ||
+        khInfo?.theo_buoi?.trang_thai === "da_nhac" ||
+        (ketQua?.ke_hoach_thong_minh?.theo_gio?.so_nhac_mo_man || 0) > 0 ||
+        (ketQua?.ke_hoach_thong_minh?.theo_gio?.so_nhac_het_gio || 0) > 0 ||
+        ketQua?.ke_hoach_thong_minh?.theo_buoi?.trang_thai === "da_nhac";
+      if (coNhacKh && typeof khiCoCapNhatDuLieu === "function") {
+        await khiCoCapNhatDuLieu();
       }
     } catch (_) {
       // Bỏ qua lỗi mạng tạm thời hoặc khi đang ở màn hình khóa PIN

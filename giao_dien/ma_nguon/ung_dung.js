@@ -916,6 +916,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       rungDienThoai();
     },
     khiCanMoTab: moTabTheoTen,
+    khiCoDoiKeHoach: (maKeHoach) => {
+      moTabTheoTen("ke-hoach");
+      void keHoachUI.moHopDoiKeHoach(maKeHoach);
+    },
   });
 
   const thoiTietUI = khoiTaoThoiTietUI({
@@ -1116,9 +1120,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (xacThuc.yeu_cau_pin && !xacThuc.da_dang_nhap) {
       hienManHinhKhoa();
     } else {
-      const tabUrl = new URLSearchParams(window.location.search).get("tab");
+      const paramsUrl = new URLSearchParams(window.location.search);
+      const tabUrl = paramsUrl.get("tab");
+      const doiKhUrl = paramsUrl.get("doi_kh");
       if (tabUrl) moTabTheoTen(tabUrl);
       await taiDuLieuKhoiDau();
+      if (doiKhUrl) {
+        moTabTheoTen("ke-hoach");
+        await keHoachUI.moHopDoiKeHoach(Number(doiKhUrl));
+      }
     }
   } catch (loi) {
     hienThongBao(`Không thể tải dữ liệu ban đầu: ${loi.message}`);

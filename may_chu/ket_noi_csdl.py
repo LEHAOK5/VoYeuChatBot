@@ -1,7 +1,7 @@
 """Lớp kết nối và truy vấn CSDL thống nhất (PostgreSQL Pooler / Supabase API / Lưu tạm cục bộ)."""
 
 from abc import ABC, abstractmethod
-from datetime import date, datetime
+from datetime import date, datetime, time
 from queue import Empty, Full, LifoQueue
 from typing import Any, Callable, Optional
 
@@ -13,11 +13,23 @@ from may_chu.dich_vu.ke_hoach_helper import chuan_hoa_ngay_muc_tieu, sap_xep_ke_
 from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
 
 _COT_KE_HOACH = (
-    "ma, tieu_de, mo_ta, loai_ke_hoach, ngay_muc_tieu, "
-    "muc_do_uu_tien, da_hoan_thanh, thoi_gian_hoan_thanh, thoi_gian_tao"
+    "ma, tieu_de, mo_ta, loai_ke_hoach, ngay_muc_tieu, gio_bat_dau, gio_ket_thuc, "
+    "da_nhac_truoc, da_nhac_ket_thuc, muc_do_uu_tien, da_hoan_thanh, "
+    "thoi_gian_hoan_thanh, thoi_gian_tao"
 )
 _TRUONG_CAP_NHAT_KE_HOACH = frozenset(
-    {"tieu_de", "mo_ta", "loai_ke_hoach", "ngay_muc_tieu", "muc_do_uu_tien", "da_hoan_thanh"}
+    {
+        "tieu_de",
+        "mo_ta",
+        "loai_ke_hoach",
+        "ngay_muc_tieu",
+        "gio_bat_dau",
+        "gio_ket_thuc",
+        "da_nhac_truoc",
+        "da_nhac_ket_thuc",
+        "muc_do_uu_tien",
+        "da_hoan_thanh",
+    }
 )
 
 
@@ -76,10 +88,25 @@ def _tim_ban_ghi_theo_tu_khoa(
     return None
 
 
+def _chuan_hoa_gio_ngan(gia_tri: Any) -> Optional[str]:
+    if gia_tri is None:
+        return None
+    if isinstance(gia_tri, time):
+        return gia_tri.strftime("%H:%M")
+    chuoi = str(gia_tri).strip()
+    if len(chuoi) >= 5 and ":" in chuoi:
+        return chuoi[:5]
+    return None
+
+
 def _chuan_hoa_ke_hoach(row: dict[str, Any]) -> dict[str, Any]:
     """Chuẩn hóa kiểu dữ liệu ngày/giờ cho một bản ghi kế hoạch."""
     item = dict(row)
     item["ngay_muc_tieu"] = _chuyen_ngay(item["ngay_muc_tieu"])
+    item["gio_bat_dau"] = _chuan_hoa_gio_ngan(item.get("gio_bat_dau"))
+    item["gio_ket_thuc"] = _chuan_hoa_gio_ngan(item.get("gio_ket_thuc"))
+    item["da_nhac_truoc"] = bool(item.get("da_nhac_truoc", False))
+    item["da_nhac_ket_thuc"] = bool(item.get("da_nhac_ket_thuc", False))
     if item.get("thoi_gian_hoan_thanh") is not None:
         item["thoi_gian_hoan_thanh"] = _chuyen_thoi_gian(item["thoi_gian_hoan_thanh"])
     item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
@@ -90,13 +117,16 @@ def _chuan_hoa_ke_hoach(row: dict[str, Any]) -> dict[str, Any]:
 def _tinh_truong_cap_nhat_ke_hoach(
     hien_co: dict[str, Any], du_lieu: dict[str, Any]
 ) -> dict[str, Any]:
-    """Tính tập trường cập nhật hợp lệ và đồng bộ ngày mục tiêu/thời gian hoàn thành."""
+    """Tính tập trường cập nhật hợp lệ và đồng bộ ngày mục tiêu/khung giờ/cờ nhắc."""
     cap_nhat = {k: v for k, v in du_lieu.items() if k in _TRUONG_CAP_NHAT_KE_HOACH}
     if "loai_ke_hoach" in cap_nhat or "ngay_muc_tieu" in cap_nhat:
         loai_moi = str(cap_nhat.get("loai_ke_hoach") or hien_co["loai_ke_hoach"])
         ngay_moi = cap_nhat.get("ngay_muc_tieu", hien_co["ngay_muc_tieu"])
         cap_nhat["loai_ke_hoach"] = loai_moi
         cap_nhat["ngay_muc_tieu"] = chuan_hoa_ngay_muc_tieu(loai_moi, ngay_moi)
+    if "ngay_muc_tieu" in cap_nhat or "gio_bat_dau" in cap_nhat or "gio_ket_thuc" in cap_nhat:
+        cap_nhat.setdefault("da_nhac_truoc", False)
+        cap_nhat.setdefault("da_nhac_ket_thuc", False)
     if "da_hoan_thanh" in cap_nhat:
         da_xong = bool(cap_nhat["da_hoan_thanh"])
         cap_nhat["da_hoan_thanh"] = da_xong
@@ -200,6 +230,8 @@ class KhoDuLieu(ABC):
         ngay_muc_tieu: Optional[date] = None,
         muc_do_uu_tien: str = "trung_binh",
         mo_ta: Optional[str] = None,
+        gio_bat_dau: Optional[time] = None,
+        gio_ket_thuc: Optional[time] = None,
     ) -> dict[str, Any]: ...
 
     @abstractmethod
@@ -691,16 +723,18 @@ class KhoPostgres(KhoDuLieu):
         ngay_muc_tieu: Optional[date] = None,
         muc_do_uu_tien: str = "trung_binh",
         mo_ta: Optional[str] = None,
+        gio_bat_dau: Optional[time] = None,
+        gio_ket_thuc: Optional[time] = None,
     ) -> dict[str, Any]:
         ngay_chuan = chuan_hoa_ngay_muc_tieu(loai_ke_hoach, ngay_muc_tieu)
         row = self._thuc_thi(
             f"""
             INSERT INTO public.ke_hoach
-                (tieu_de, mo_ta, loai_ke_hoach, ngay_muc_tieu, muc_do_uu_tien)
-            VALUES (%s, %s, %s, %s, %s)
+                (tieu_de, mo_ta, loai_ke_hoach, ngay_muc_tieu, gio_bat_dau, gio_ket_thuc, muc_do_uu_tien)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             RETURNING {_COT_KE_HOACH}
             """,
-            (tieu_de, mo_ta, loai_ke_hoach, ngay_chuan, muc_do_uu_tien),
+            (tieu_de, mo_ta, loai_ke_hoach, ngay_chuan, gio_bat_dau, gio_ket_thuc, muc_do_uu_tien),
             lay_mot=True,
         )
         assert row is not None
@@ -1153,6 +1187,8 @@ class KhoSupabase(KhoDuLieu):
         ngay_muc_tieu: Optional[date] = None,
         muc_do_uu_tien: str = "trung_binh",
         mo_ta: Optional[str] = None,
+        gio_bat_dau: Optional[time] = None,
+        gio_ket_thuc: Optional[time] = None,
     ) -> dict[str, Any]:
         ngay_chuan = chuan_hoa_ngay_muc_tieu(loai_ke_hoach, ngay_muc_tieu)
         res = (
@@ -1163,6 +1199,8 @@ class KhoSupabase(KhoDuLieu):
                     "mo_ta": mo_ta,
                     "loai_ke_hoach": loai_ke_hoach,
                     "ngay_muc_tieu": ngay_chuan.isoformat(),
+                    "gio_bat_dau": gio_bat_dau.strftime("%H:%M:%S") if gio_bat_dau else None,
+                    "gio_ket_thuc": gio_ket_thuc.strftime("%H:%M:%S") if gio_ket_thuc else None,
                     "muc_do_uu_tien": muc_do_uu_tien,
                 }
             )
@@ -1181,7 +1219,12 @@ class KhoSupabase(KhoDuLieu):
             return hien_co
         du_lieu_gui: dict[str, Any] = {}
         for k, v in truong_moi.items():
-            du_lieu_gui[k] = v.isoformat() if isinstance(v, (date, datetime)) else v
+            if isinstance(v, (date, datetime)):
+                du_lieu_gui[k] = v.isoformat()
+            elif isinstance(v, time):
+                du_lieu_gui[k] = v.strftime("%H:%M:%S")
+            else:
+                du_lieu_gui[k] = v
         res = self._client.table("ke_hoach").update(du_lieu_gui).eq("ma", ma).execute()
         if not res.data:
             return None
@@ -1536,6 +1579,8 @@ class KhoTamCucBo(KhoDuLieu):
         ngay_muc_tieu: Optional[date] = None,
         muc_do_uu_tien: str = "trung_binh",
         mo_ta: Optional[str] = None,
+        gio_bat_dau: Optional[time] = None,
+        gio_ket_thuc: Optional[time] = None,
     ) -> dict[str, Any]:
         item = {
             "ma": self._ma_ke_tiep("ke_hoach"),
@@ -1543,6 +1588,10 @@ class KhoTamCucBo(KhoDuLieu):
             "mo_ta": mo_ta,
             "loai_ke_hoach": loai_ke_hoach,
             "ngay_muc_tieu": chuan_hoa_ngay_muc_tieu(loai_ke_hoach, ngay_muc_tieu),
+            "gio_bat_dau": _chuan_hoa_gio_ngan(gio_bat_dau),
+            "gio_ket_thuc": _chuan_hoa_gio_ngan(gio_ket_thuc),
+            "da_nhac_truoc": False,
+            "da_nhac_ket_thuc": False,
             "muc_do_uu_tien": muc_do_uu_tien,
             "da_hoan_thanh": False,
             "thoi_gian_hoan_thanh": None,

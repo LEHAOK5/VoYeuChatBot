@@ -1,7 +1,7 @@
 """Dịch vụ quét nhắc nhở đến hạn, tạo lịch lặp và tổng kết cuối ngày (Giai đoạn 4)."""
 
 import calendar
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, Callable, Optional
 
 from may_chu.cau_hinh import (
@@ -115,6 +115,12 @@ def thuc_hien_quet_nhac_nho(
         tong_push_thanh_cong += ket_qua_push["da_gui"]
         tong_xoa_het_han += ket_qua_push["da_xoa_het_han"]
 
+    ke_hoach_thong_minh = thuc_hien_quet_ke_hoach_thong_minh(
+        kho=kho,
+        cai_dat=cai_dat,
+        webpush_fn=webpush_fn,
+    )
+
     return {
         "trang_thai": "ok",
         "thoi_gian_vn": hien_tai.isoformat(),
@@ -123,6 +129,7 @@ def thuc_hien_quet_nhac_nho(
         "tong_push_da_gui": tong_push_thanh_cong,
         "da_xoa_thiet_bi_het_han": tong_xoa_het_han,
         "danh_sach_den_han": danh_sach_den_han,
+        "ke_hoach_thong_minh": ke_hoach_thong_minh,
     }
 
 
@@ -293,6 +300,8 @@ def _luu_tin_va_push_chu_dong(
     du_lieu_kem: list[dict[str, Any]],
     url: str = "/?tab=tro-chuyen",
     webpush_fn: Optional[Callable[..., Any]] = None,
+    ma_ke_hoach: Optional[int] = None,
+    loai_thong_bao: Optional[str] = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     tin_nhan = kho.luu_tin_nhan("tro_ly", noi_dung_chat, du_lieu_kem=du_lieu_kem)
     tom_tat = noi_dung_chat if len(noi_dung_chat) <= 180 else noi_dung_chat[:177] + "..."
@@ -306,6 +315,8 @@ def _luu_tin_va_push_chu_dong(
         ma_nhac_nho=None,
         url=url,
         webpush_fn=webpush_fn,
+        ma_ke_hoach=ma_ke_hoach,
+        loai_thong_bao=loai_thong_bao,
     )
     return tin_nhan, ket_qua_push
 
@@ -418,3 +429,203 @@ def thuc_hien_kiem_tra_sap_mua(
         "noi_dung": noi_dung_chat,
         "ket_qua_push": ket_qua_push,
     }
+
+
+def _ghep_ngay_gio_vn(ngay_val: date, gio_str: Optional[str]) -> Optional[datetime]:
+    if not gio_str or ":" not in str(gio_str):
+        return None
+    try:
+        parts = str(gio_str).strip().split(":")
+        gio_obj = time(int(parts[0]), int(parts[1]))
+        return chuan_hoa_gio_vn(datetime.combine(ngay_val, gio_obj))
+    except (ValueError, TypeError):
+        return None
+
+
+def _noi_ten_muc_tieu(cac_ten: list[str]) -> str:
+    if not cac_ten:
+        return ""
+    if len(cac_ten) == 1:
+        return cac_ten[0]
+    if len(cac_ten) == 2:
+        return f"{cac_ten[0]} và {cac_ten[1]}"
+    return ", ".join(cac_ten[:-1]) + f" và {cac_ten[-1]}"
+
+
+def thuc_hien_quet_ke_hoach_theo_gio(
+    kho: KhoDuLieu,
+    cai_dat: CaiDatHeThong,
+    webpush_fn: Optional[Callable[..., Any]] = None,
+    phut_nhac_truoc: int = 5,
+) -> dict[str, Any]:
+    """Quét kế hoạch có khung giờ: nhắc mở màn trước 5–10 phút & hỏi thăm khi hết giờ."""
+    hien_tai = gio_hien_tai_vn()
+    hom_nay = hien_tai.date()
+    ds = kho.lay_ke_hoach(
+        loai_ke_hoach="ngay",
+        ngay_muc_tieu=hom_nay,
+        trang_thai="chua_xong",
+    )
+
+    so_mo_man = 0
+    so_hoi_tham = 0
+    for kh in ds:
+        bat_dau_dt = _ghep_ngay_gio_vn(hom_nay, kh.get("gio_bat_dau"))
+        ket_thuc_dt = _ghep_ngay_gio_vn(hom_nay, kh.get("gio_ket_thuc"))
+
+        # 1. Nhắc mở màn trước giờ bắt đầu (mặc định cửa sổ 1–10 phút; thực tế ưu tiên mốc 5 phút khi cron/app chạy)
+        if bat_dau_dt is not None and not kh.get("da_nhac_truoc"):
+            con_lai_giay = (bat_dau_dt - hien_tai).total_seconds()
+            gioi_han_giay = phut_nhac_truoc * 60 + 30
+            if 0 < con_lai_giay <= gioi_han_giay:
+                kho.cap_nhat_ke_hoach(kh["ma"], {"da_nhac_truoc": True})
+                so_phut = max(1, round(con_lai_giay / 60))
+                noi_dung = (
+                    f"{so_phut} phút nữa tới giờ {kh['tieu_de']} rồi đó anh, "
+                    "uống ngụm nước rồi bắt đầu cho kịp tiến độ nha!"
+                )
+                _luu_tin_va_push_chu_dong(
+                    kho=kho,
+                    cai_dat=cai_dat,
+                    tieu_de_push=f"Sắp tới giờ: {kh['tieu_de']}",
+                    noi_dung_chat=noi_dung,
+                    du_lieu_kem=[
+                        {
+                            "loai": "ke_hoach_mo_man",
+                            "ma": kh["ma"],
+                            "tieu_de": kh["tieu_de"],
+                            "gio_bat_dau": kh.get("gio_bat_dau"),
+                        }
+                    ],
+                    url="/?tab=ke-hoach",
+                    webpush_fn=webpush_fn,
+                )
+                so_mo_man += 1
+
+        # 2. Hỏi thăm tiến độ khi hết giờ dự kiến mà vẫn Chưa xong
+        if ket_thuc_dt is not None and not kh.get("da_nhac_ket_thuc"):
+            qua_giay = (hien_tai - ket_thuc_dt).total_seconds()
+            if 0 <= qua_giay <= 3 * 3600:
+                kho.cap_nhat_ke_hoach(kh["ma"], {"da_nhac_ket_thuc": True})
+                noi_dung = (
+                    f"Hết khung giờ {kh['tieu_de']} rồi nè, "
+                    "anh xong chưa để em đánh dấu, hay muốn dời khi khác?"
+                )
+                _luu_tin_va_push_chu_dong(
+                    kho=kho,
+                    cai_dat=cai_dat,
+                    tieu_de_push=f"Hết giờ: {kh['tieu_de']}",
+                    noi_dung_chat=noi_dung,
+                    du_lieu_kem=[
+                        {
+                            "loai": "ke_hoach_hoi_tham",
+                            "ma": kh["ma"],
+                            "tieu_de": kh["tieu_de"],
+                            "ngay_muc_tieu": hom_nay.isoformat(),
+                            "gio_bat_dau": kh.get("gio_bat_dau"),
+                            "gio_ket_thuc": kh.get("gio_ket_thuc"),
+                        }
+                    ],
+                    url=f"/?tab=ke-hoach&doi_kh={kh['ma']}",
+                    webpush_fn=webpush_fn,
+                    ma_ke_hoach=kh["ma"],
+                    loai_thong_bao="ke_hoach_het_gio",
+                )
+                so_hoi_tham += 1
+
+    return {"so_nhac_mo_man": so_mo_man, "so_nhac_het_gio": so_hoi_tham}
+
+
+def thuc_hien_nhac_gom_ke_hoach_theo_buoi(
+    kho: KhoDuLieu,
+    cai_dat: CaiDatHeThong,
+    buoi: Optional[str] = None,
+    webpush_fn: Optional[Callable[..., Any]] = None,
+) -> dict[str, Any]:
+    """Gom nhắc 1 lần vào đầu buổi sáng (08:00) hoặc giữa chiều (15:00) cho kế hoạch không đặt giờ."""
+    hien_tai = gio_hien_tai_vn()
+    hom_nay = hien_tai.date()
+    hom_nay_iso = hom_nay.isoformat()
+
+    if buoi in ("sang", "chieu"):
+        buoi_chon = buoi
+    elif hien_tai.hour == 8 and hien_tai.minute < 35:
+        buoi_chon = "sang"
+    elif hien_tai.hour == 15 and hien_tai.minute < 35:
+        buoi_chon = "chieu"
+    else:
+        return {"trang_thai": "bo_qua", "ly_do": "ngoai_khung_gio_buoi"}
+
+    gan_nhat = kho.lay_du_lieu_kem_gan_nhat("gom_ke_hoach_buoi")
+    if (
+        gan_nhat
+        and gan_nhat.get("ngay") == hom_nay_iso
+        and gan_nhat.get("buoi") == buoi_chon
+    ):
+        return {"trang_thai": "bo_qua", "ly_do": "da_gui_buoi_nay", "buoi": buoi_chon}
+
+    ds = [
+        item
+        for item in kho.lay_ke_hoach(
+            loai_ke_hoach="ngay", ngay_muc_tieu=hom_nay, trang_thai="chua_xong"
+        )
+        if not item.get("gio_bat_dau")
+    ]
+    if not ds:
+        return {"trang_thai": "bo_qua", "ly_do": "khong_co_muc_chua_xong_khong_gio"}
+
+    ten_muc = _noi_ten_muc_tieu([str(item["tieu_de"]) for item in ds[:6]])
+    so_luong = len(ds)
+    if buoi_chon == "sang":
+        noi_dung = (
+            f"Sáng nay anh có {so_luong} mục tiêu chưa đặt giờ cố định là {ten_muc} đó nhé."
+        )
+        tieu_de_push = f"Kế hoạch sáng nay ({so_luong} mục)"
+    else:
+        noi_dung = f"Chiều nay anh còn {so_luong} mục tiêu chưa xong là {ten_muc} đó nhé."
+        tieu_de_push = f"Nhắc nhẹ chiều nay ({so_luong} mục)"
+
+    tin_nhan, ket_qua_push = _luu_tin_va_push_chu_dong(
+        kho=kho,
+        cai_dat=cai_dat,
+        tieu_de_push=tieu_de_push,
+        noi_dung_chat=noi_dung,
+        du_lieu_kem=[
+            {
+                "loai": "gom_ke_hoach_buoi",
+                "ngay": hom_nay_iso,
+                "buoi": buoi_chon,
+                "so_luong": so_luong,
+            }
+        ],
+        url="/?tab=ke-hoach",
+        webpush_fn=webpush_fn,
+    )
+    return {
+        "trang_thai": "da_nhac",
+        "buoi": buoi_chon,
+        "so_luong": so_luong,
+        "ma_tin_nhan": tin_nhan["ma"],
+        "noi_dung": noi_dung,
+        "ket_qua_push": ket_qua_push,
+    }
+
+
+def thuc_hien_quet_ke_hoach_thong_minh(
+    kho: KhoDuLieu,
+    cai_dat: CaiDatHeThong,
+    webpush_fn: Optional[Callable[..., Any]] = None,
+) -> dict[str, Any]:
+    """Chạy đồng thời quét kế hoạch theo khung giờ và nhắc gom theo buổi (nếu đang đúng khung giờ)."""
+    theo_gio = thuc_hien_quet_ke_hoach_theo_gio(
+        kho=kho,
+        cai_dat=cai_dat,
+        webpush_fn=webpush_fn,
+    )
+    theo_buoi = thuc_hien_nhac_gom_ke_hoach_theo_buoi(
+        kho=kho,
+        cai_dat=cai_dat,
+        buoi=None,
+        webpush_fn=webpush_fn,
+    )
+    return {"theo_gio": theo_gio, "theo_buoi": theo_buoi}

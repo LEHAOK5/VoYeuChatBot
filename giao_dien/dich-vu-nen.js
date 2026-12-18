@@ -34,21 +34,39 @@ self.addEventListener("push", (event) => {
   }
 
   const coMaNhac = Boolean(duLieu.ma_nhac_nho);
+  const laHetGioKeHoach =
+    duLieu.loai_thong_bao === "ke_hoach_het_gio" && Boolean(duLieu.ma_ke_hoach);
+  let hanhDongThongBao = [];
+  if (coMaNhac) {
+    hanhDongThongBao = [
+      { action: "da_xong", title: "Đã xong" },
+      { action: "hoan", title: "Hoãn 15 phút" },
+    ];
+  } else if (laHetGioKeHoach) {
+    hanhDongThongBao = [
+      { action: "kh_da_xong", title: "Đã xong" },
+      { action: "kh_doi_khi_khac", title: "Dời khi khác" },
+    ];
+  }
+
   const tuyChon = {
     body: duLieu.noi_dung,
     icon: "/bieu_tuong/icon-192.png",
     badge: "/bieu_tuong/badge-96.png",
     vibrate: [450, 150, 450, 150, 650],
     renotify: true,
-    requireInteraction: coMaNhac,
-    tag: coMaNhac ? `vo-yeu-nhac-${duLieu.ma_nhac_nho}` : "vo-yeu-thong-bao",
-    data: { url: duLieu.url || "/", ma_nhac_nho: duLieu.ma_nhac_nho || null },
-    actions: coMaNhac
-      ? [
-          { action: "da_xong", title: "Đã xong" },
-          { action: "hoan", title: "Hoãn 15 phút" },
-        ]
-      : [],
+    requireInteraction: coMaNhac || laHetGioKeHoach,
+    tag: coMaNhac
+      ? `vo-yeu-nhac-${duLieu.ma_nhac_nho}`
+      : laHetGioKeHoach
+        ? `vo-yeu-kh-${duLieu.ma_ke_hoach}`
+        : "vo-yeu-thong-bao",
+    data: {
+      url: duLieu.url || "/",
+      ma_nhac_nho: duLieu.ma_nhac_nho || null,
+      ma_ke_hoach: duLieu.ma_ke_hoach || null,
+    },
+    actions: hanhDongThongBao,
   };
 
   const tacVuCuaSo = [thongBaoCacCuaSo({ loai: "cap_nhat_du_lieu" })];
@@ -77,6 +95,7 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const duLieu = event.notification.data || {};
   const maNhacNho = duLieu.ma_nhac_nho;
+  const maKeHoach = duLieu.ma_ke_hoach;
 
   if (maNhacNho && (event.action === "da_xong" || event.action === "hoan")) {
     event.waitUntil(
@@ -92,12 +111,33 @@ self.addEventListener("notificationclick", (event) => {
     return;
   }
 
-  const duongDanDich = duLieu.url || "/";
+  if (maKeHoach && event.action === "kh_da_xong") {
+    event.waitUntil(
+      fetch(`/api/ke-hoach/${maKeHoach}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ da_hoan_thanh: true }),
+      })
+        .then(() => thongBaoCacCuaSo({ loai: "cap_nhat_du_lieu" }))
+        .catch(() => undefined)
+    );
+    return;
+  }
+
+  const duongDanDich =
+    maKeHoach && event.action === "kh_doi_khi_khac"
+      ? `/?tab=ke-hoach&doi_kh=${maKeHoach}`
+      : duLieu.url || "/";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ("focus" in client) {
-          client.postMessage({ loai: "mo_tab_theo_url", url: duongDanDich });
+          if (maKeHoach && event.action === "kh_doi_khi_khac") {
+            client.postMessage({ loai: "mo_doi_ke_hoach", ma: maKeHoach, url: duongDanDich });
+          } else {
+            client.postMessage({ loai: "mo_tab_theo_url", url: duongDanDich });
+          }
           return client.focus();
         }
       }

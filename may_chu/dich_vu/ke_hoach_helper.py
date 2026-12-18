@@ -26,11 +26,14 @@ def chuan_hoa_ngay_muc_tieu(
 
 
 def sap_xep_ke_hoach(danh_sach: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Sắp xếp kế hoạch: chưa hoàn thành trước, ưu tiên cao -> trung bình -> thấp."""
+    """Sắp xếp kế hoạch: chưa hoàn thành trước -> ngày -> khung giờ -> ưu tiên -> mã."""
     return sorted(
         danh_sach,
         key=lambda x: (
             1 if x.get("da_hoan_thanh") else 0,
+            str(x.get("ngay_muc_tieu") or ""),
+            0 if x.get("gio_bat_dau") else 1,
+            str(x.get("gio_bat_dau") or "99:99"),
             THU_TU_UU_TIEN.get(str(x.get("muc_do_uu_tien", "trung_binh")), 1),
             int(x.get("ma", 0)),
         ),

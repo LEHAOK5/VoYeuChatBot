@@ -1,6 +1,6 @@
 """Dịch vụ xử lý AI Gemini (Function Calling tiếng Việt) cho ứng dụng Vợ yêu."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 import logging
 from typing import Any, Callable, Optional
 
@@ -110,15 +110,35 @@ def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
     kh_hom_nay = kho.lay_ke_hoach(
         loai_ke_hoach="ngay", ngay_muc_tieu=hom_nay, trang_thai="chua_xong"
     )
+    kh_ngay_mai = kho.lay_ke_hoach(
+        loai_ke_hoach="ngay",
+        ngay_muc_tieu=hom_nay + timedelta(days=1),
+        trang_thai="chua_xong",
+    )
     kh_tuan = kho.lay_ke_hoach(
         loai_ke_hoach="tuan",
         ngay_muc_tieu=chuan_hoa_ngay_muc_tieu("tuan", hom_nay),
         trang_thai="chua_xong",
     )
+
+    def _tom_tat_muc_kh(item: dict[str, Any]) -> str:
+        bd = item.get("gio_bat_dau")
+        kt = item.get("gio_ket_thuc")
+        if bd and kt:
+            return f"{item['tieu_de']} ({bd}-{kt})"
+        if bd:
+            return f"{item['tieu_de']} (từ {bd})"
+        return str(item["tieu_de"])
+
     tom_tat_kh_ngay = (
-        ", ".join(item["tieu_de"] for item in kh_hom_nay[:10])
+        ", ".join(_tom_tat_muc_kh(item) for item in kh_hom_nay[:10])
         if kh_hom_nay
         else "Chưa còn mục tiêu nào chưa xong."
+    )
+    tom_tat_kh_mai = (
+        ", ".join(_tom_tat_muc_kh(item) for item in kh_ngay_mai[:10])
+        if kh_ngay_mai
+        else "Chưa có mục tiêu nào."
     )
     tom_tat_kh_tuan = (
         ", ".join(item["tieu_de"] for item in kh_tuan[:10])
@@ -133,6 +153,7 @@ def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
         f"Nhắc nhở hiện tại trong CSDL (nguồn sự thật duy nhất): {tom_tat_nn}\n"
         f"Thói quen đang theo dõi: {tom_tat_tq}\n"
         f"Kế hoạch hôm nay chưa xong: {tom_tat_kh_ngay}\n"
+        f"Kế hoạch ngày mai chưa xong: {tom_tat_kh_mai}\n"
         f"Kế hoạch tuần này chưa xong: {tom_tat_kh_tuan}"
     )
 
@@ -307,12 +328,23 @@ def _tao_bo_cong_cu(
             "chuoi_ky_luc": cap_nhat["chuoi_ky_luc"],
         }
 
+    def _doc_gio_hhmm(gia_tri: Optional[str]) -> Optional[time]:
+        if not gia_tri or not gia_tri.strip():
+            return None
+        chuoi = gia_tri.strip()[:5]
+        parts = chuoi.split(":")
+        if len(parts) != 2:
+            raise ValueError("Giờ không hợp lệ")
+        return time(int(parts[0]), int(parts[1]))
+
     def tao_ke_hoach(
         tieu_de: str,
         loai_ke_hoach: str = "ngay",
         muc_do_uu_tien: str = "trung_binh",
         ngay_muc_tieu: Optional[str] = None,
         mo_ta: Optional[str] = None,
+        gio_bat_dau: Optional[str] = None,
+        gio_ket_thuc: Optional[str] = None,
     ) -> dict[str, Any]:
         """Thêm một mục tiêu hoặc công việc vào kế hoạch cá nhân theo ngày, tuần hoặc tháng.
 
@@ -320,8 +352,10 @@ def _tao_bo_cong_cu(
             tieu_de: Tiêu đề ngắn gọn của công việc hoặc mục tiêu.
             loai_ke_hoach: Một trong các giá trị 'ngay', 'tuan', 'thang'.
             muc_do_uu_tien: Độ ưu tiên: 'cao', 'trung_binh' hoặc 'thap'.
-            ngay_muc_tieu: Ngày mục tiêu dạng YYYY-MM-DD nếu người dùng chỉ rõ (tùy chọn).
+            ngay_muc_tieu: Ngày mục tiêu dạng YYYY-MM-DD nếu người dùng chỉ rõ, ví dụ ngày mai (tùy chọn).
             mo_ta: Ghi chú chi tiết thêm (tùy chọn).
+            gio_bat_dau: Giờ bắt đầu dự kiến dạng HH:MM cho kế hoạch ngày (tùy chọn, vd '14:00').
+            gio_ket_thuc: Giờ kết thúc dự kiến dạng HH:MM cho kế hoạch ngày (tùy chọn, vd '16:00').
         """
         tieu_de_sach = " ".join(tieu_de.strip().split())
         if not tieu_de_sach:
@@ -339,12 +373,29 @@ def _tao_bo_cong_cu(
                     "loi": "Định dạng ngay_muc_tieu không hợp lệ, hãy dùng YYYY-MM-DD.",
                 }
 
+        try:
+            gio_bd_obj = _doc_gio_hhmm(gio_bat_dau) if loai == "ngay" else None
+            gio_kt_obj = _doc_gio_hhmm(gio_ket_thuc) if loai == "ngay" else None
+        except ValueError:
+            return {
+                "thanh_cong": False,
+                "loi": "Định dạng gio_bat_dau / gio_ket_thuc không hợp lệ, hãy dùng HH:MM.",
+            }
+
+        if gio_bd_obj is not None and gio_kt_obj is not None and gio_kt_obj <= gio_bd_obj:
+            return {
+                "thanh_cong": False,
+                "loi": "Giờ kết thúc phải sau giờ bắt đầu.",
+            }
+
         ban_ghi = kho.tao_ke_hoach(
             tieu_de=tieu_de_sach,
             loai_ke_hoach=loai,
             ngay_muc_tieu=ngay_chon,
             muc_do_uu_tien=uu_tien,
             mo_ta=mo_ta.strip() if mo_ta and mo_ta.strip() else None,
+            gio_bat_dau=gio_bd_obj,
+            gio_ket_thuc=gio_kt_obj,
         )
         co_thay_doi[0] = True
         hanh_dong_da_ghi.append(
@@ -354,6 +405,8 @@ def _tao_bo_cong_cu(
                 "tieu_de": ban_ghi["tieu_de"],
                 "loai_ke_hoach": ban_ghi["loai_ke_hoach"],
                 "ngay_muc_tieu": ban_ghi["ngay_muc_tieu"].isoformat(),
+                "gio_bat_dau": ban_ghi.get("gio_bat_dau"),
+                "gio_ket_thuc": ban_ghi.get("gio_ket_thuc"),
                 "muc_do_uu_tien": ban_ghi["muc_do_uu_tien"],
             }
         )
@@ -363,6 +416,8 @@ def _tao_bo_cong_cu(
             "tieu_de": ban_ghi["tieu_de"],
             "loai_ke_hoach": ban_ghi["loai_ke_hoach"],
             "ngay_muc_tieu": ban_ghi["ngay_muc_tieu"].isoformat(),
+            "gio_bat_dau": ban_ghi.get("gio_bat_dau"),
+            "gio_ket_thuc": ban_ghi.get("gio_ket_thuc"),
             "muc_do_uu_tien": ban_ghi["muc_do_uu_tien"],
         }
 
@@ -393,6 +448,8 @@ def _tao_bo_cong_cu(
                 "tieu_de": item["tieu_de"],
                 "loai_ke_hoach": item["loai_ke_hoach"],
                 "ngay_muc_tieu": item["ngay_muc_tieu"].isoformat(),
+                "gio_bat_dau": item.get("gio_bat_dau"),
+                "gio_ket_thuc": item.get("gio_ket_thuc"),
                 "muc_do_uu_tien": item["muc_do_uu_tien"],
                 "da_hoan_thanh": item["da_hoan_thanh"],
             }

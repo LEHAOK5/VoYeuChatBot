@@ -20,6 +20,14 @@
       "schedule": "0 23 * * *"
     },
     {
+      "path": "/api/lich-tu-dong/gom-ke-hoach?buoi=sang",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/lich-tu-dong/gom-ke-hoach?buoi=chieu",
+      "schedule": "0 8 * * *"
+    },
+    {
       "path": "/api/lich-tu-dong/kiem-tra-sap-mua",
       "schedule": "30 9 * * *"
     },

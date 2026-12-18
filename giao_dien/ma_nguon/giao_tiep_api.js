@@ -122,10 +122,25 @@ export function xoaThoiQuen(ma) {
   });
 }
 
-export function layDanhSachKeHoach(loaiKeHoach = "ngay", trangThai = "tat_ca") {
-  return goiApi(
-    `/api/ke-hoach?loai_ke_hoach=${encodeURIComponent(loaiKeHoach)}&trang_thai=${encodeURIComponent(trangThai)}`
-  );
+export function layDanhSachKeHoach(
+  loaiKeHoach = "ngay",
+  trangThai = "tat_ca",
+  ngayMucTieu = null
+) {
+  const params = new URLSearchParams({
+    loai_ke_hoach: loaiKeHoach,
+    trang_thai: trangThai,
+  });
+  if (ngayMucTieu) {
+    params.set("ngay_muc_tieu", ngayMucTieu);
+  }
+  return goiApi(`/api/ke-hoach?${params.toString()}`);
+}
+
+export function kiemTraKeHoachThongMinh() {
+  return goiApi("/api/ke-hoach/kiem-tra-thong-minh", {
+    method: "POST",
+  });
 }
 
 export function taoKeHoach(duLieu) {

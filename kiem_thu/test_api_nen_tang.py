@@ -1179,3 +1179,205 @@ def test_ai_su_dung_nhac_nho_thuc_te_va_cap_nhat_vi_tri(
     assert suc_khoe.json()["phien_ban"] == cau_hinh.PHIEN_BAN_GIAO_DIEN
     index_html = (THU_MUC_GOC / "giao_dien" / "index.html").read_text(encoding="utf-8")
     assert cau_hinh.PHIEN_BAN_GIAO_DIEN in index_html
+
+
+def test_ke_hoach_loc_theo_ngay_khung_gio_va_doi_khi_khac(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    import json
+
+    cap_khoa = gui_thong_bao.sinh_cap_khoa_vapid()
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", cap_khoa["public_key"])
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", cap_khoa["private_key"])
+    monkeypatch.setenv("CRON_SECRET", "cron-plan-secret")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    kho_tam.luu_thiet_bi_thong_bao("https://push.example/plan-1", "p256", "auth", "Android")
+    da_day: list[dict] = []
+
+    def fake_webpush(subscription_info, data, **kwargs):
+        da_day.append(json.loads(data))
+        return SimpleNamespace(status_code=201)
+
+    monkeypatch.setattr(gui_thong_bao, "webpush", fake_webpush)
+
+    gio_gia = [datetime(2026, 12, 18, 10, 0, tzinfo=cau_hinh.MUI_GIO_VN)]
+    monkeypatch.setattr(lap_lich, "gio_hien_tai_vn", lambda: gio_gia[0])
+    monkeypatch.setattr("may_chu.tuyen_duong.ke_hoach.ngay_hom_nay_vn", lambda: gio_gia[0].date())
+    monkeypatch.setattr(
+        "may_chu.dich_vu.ke_hoach_helper.ngay_hom_nay_vn",
+        lambda: gio_gia[0].date(),
+    )
+
+    # Giờ kết thúc <= bắt đầu bị từ chối 422
+    loi_gio = client.post(
+        "/api/ke-hoach",
+        json={
+            "tieu_de": "Báo cáo lỗi giờ",
+            "loai_ke_hoach": "ngay",
+            "ngay_muc_tieu": "2026-12-18",
+            "gio_bat_dau": "16:00",
+            "gio_ket_thuc": "14:00",
+        },
+    )
+    assert loi_gio.status_code == 422
+
+    # Tạo kế hoạch hôm nay có khung giờ 14:00 - 16:00 & ngày mai không giờ
+    kh_hom_nay = client.post(
+        "/api/ke-hoach",
+        json={
+            "tieu_de": "Hoàn thành báo cáo",
+            "loai_ke_hoach": "ngay",
+            "ngay_muc_tieu": "2026-12-18",
+            "gio_bat_dau": "14:00",
+            "gio_ket_thuc": "16:00",
+            "muc_do_uu_tien": "cao",
+        },
+    )
+    assert kh_hom_nay.status_code == 201
+    ma_kh = kh_hom_nay.json()["ma"]
+    assert kh_hom_nay.json()["gio_bat_dau"] == "14:00"
+    assert kh_hom_nay.json()["gio_ket_thuc"] == "16:00"
+
+    kh_ngay_mai = client.post(
+        "/api/ke-hoach",
+        json={
+            "tieu_de": "Chuẩn bị bài thuyết trình",
+            "loai_ke_hoach": "ngay",
+            "ngay_muc_tieu": "2026-12-19",
+        },
+    )
+    assert kh_ngay_mai.status_code == 201
+
+    # Lọc riêng ngày mai qua mũi tên ▶ không dính hôm nay
+    ds_mai = client.get("/api/ke-hoach?loai_ke_hoach=ngay&ngay_muc_tieu=2026-12-19")
+    assert ds_mai.status_code == 200
+    assert ds_mai.json()["tien_do"]["tong_so"] == 1
+    assert ds_mai.json()["danh_sach"][0]["tieu_de"] == "Chuẩn bị bài thuyết trình"
+
+    # Lúc 13:55 -> nhắc mở màn trước 5 phút
+    gio_gia[0] = datetime(2026, 12, 18, 13, 55, tzinfo=cau_hinh.MUI_GIO_VN)
+    mo_man = client.get("/api/lich-tu-dong/quet-ke-hoach?key=cron-plan-secret")
+    assert mo_man.status_code == 200
+    assert mo_man.json()["so_nhac_mo_man"] == 1
+    assert "5 phút nữa tới giờ Hoàn thành báo cáo" in da_day[-1]["noi_dung"]
+
+    # Gọi lại ngay sau đó -> không lặp
+    assert client.get("/api/lich-tu-dong/quet-ke-hoach?key=cron-plan-secret").json()["so_nhac_mo_man"] == 0
+
+    # Lúc 16:00 -> hết giờ chưa xong -> hỏi thăm tiến độ kèm metadata [Đã xong] / [Dời khi khác]
+    gio_gia[0] = datetime(2026, 12, 18, 16, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+    het_gio = client.get("/api/lich-tu-dong/quet-ke-hoach?key=cron-plan-secret")
+    assert het_gio.status_code == 200
+    assert het_gio.json()["so_nhac_het_gio"] == 1
+    assert da_day[-1]["ma_ke_hoach"] == ma_kh
+    assert da_day[-1]["loai_thong_bao"] == "ke_hoach_het_gio"
+    assert "dời khi khác" in da_day[-1]["noi_dung"]
+
+    # Người dùng chọn [Dời khi khác] -> sang ngày 19/12 khung 19:30 - 21:00 -> reset cờ nhắc
+    doi_lich = client.patch(
+        f"/api/ke-hoach/{ma_kh}",
+        json={
+            "ngay_muc_tieu": "2026-12-19",
+            "gio_bat_dau": "19:30",
+            "gio_ket_thuc": "21:00",
+        },
+    )
+    assert doi_lich.status_code == 200
+    assert doi_lich.json()["da_nhac_truoc"] is False
+    assert doi_lich.json()["da_nhac_ket_thuc"] is False
+
+    # Đến 19/12 19:25 -> nhắc mở màn lại đúng lịch mới
+    gio_gia[0] = datetime(2026, 12, 19, 19, 25, tzinfo=cau_hinh.MUI_GIO_VN)
+    mo_man_2 = client.get("/api/lich-tu-dong/quet-ke-hoach?key=cron-plan-secret")
+    assert mo_man_2.status_code == 200
+    assert mo_man_2.json()["so_nhac_mo_man"] == 1
+
+    # Bỏ khung giờ
+    bo_gio = client.patch(f"/api/ke-hoach/{ma_kh}", json={"xoa_khung_gio": True})
+    assert bo_gio.status_code == 200
+    assert bo_gio.json()["gio_bat_dau"] is None
+    assert bo_gio.json()["gio_ket_thuc"] is None
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_nhac_gom_ke_hoach_theo_buoi_va_giao_dien(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from datetime import time as dt_time
+
+    cap_khoa = gui_thong_bao.sinh_cap_khoa_vapid()
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", cap_khoa["public_key"])
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", cap_khoa["private_key"])
+    monkeypatch.setenv("CRON_SECRET", "cron-digest-secret")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    kho_tam.luu_thiet_bi_thong_bao("https://push.example/digest", "p256", "auth", "Android")
+    da_day: list[dict] = []
+
+    def fake_webpush(subscription_info, data, **kwargs):
+        import json
+
+        da_day.append(json.loads(data))
+        return SimpleNamespace(status_code=201)
+
+    monkeypatch.setattr(gui_thong_bao, "webpush", fake_webpush)
+    gio_gia = datetime(2026, 12, 18, 15, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+    monkeypatch.setattr(lap_lich, "gio_hien_tai_vn", lambda: gio_gia)
+
+    kho_tam.tao_ke_hoach("Đi khám răng", "ngay", date(2026, 12, 18), "cao")
+    kho_tam.tao_ke_hoach("Ôn bài", "ngay", date(2026, 12, 18), "trung_binh")
+    kho_tam.tao_ke_hoach(
+        "Họp nhóm có giờ",
+        "ngay",
+        date(2026, 12, 18),
+        "cao",
+        gio_bat_dau=dt_time(14, 0),
+        gio_ket_thuc=dt_time(15, 0),
+    )
+
+    gom_chieu = client.get("/api/lich-tu-dong/gom-ke-hoach?buoi=chieu&key=cron-digest-secret")
+    assert gom_chieu.status_code == 200
+    assert gom_chieu.json()["trang_thai"] == "da_nhac"
+    assert gom_chieu.json()["so_luong"] == 2
+    assert "Đi khám răng và Ôn bài" in gom_chieu.json()["noi_dung"]
+    assert "Họp nhóm có giờ" not in gom_chieu.json()["noi_dung"]
+    assert len(da_day) == 1
+
+    # Chống lặp cùng buổi
+    lap_chieu = client.get("/api/lich-tu-dong/gom-ke-hoach?buoi=chieu&key=cron-digest-secret")
+    assert lap_chieu.json()["ly_do"] == "da_gui_buoi_nay"
+    assert len(da_day) == 1
+
+    # AI Function Calling tạo kế hoạch ngày mai có khung giờ
+    co_thay_doi = [False]
+    _, ban_do = xu_ly_ai._tao_bo_cong_cu(kho_tam, co_thay_doi, [])
+    kq_ai = ban_do["tao_ke_hoach"](
+        tieu_de="Chạy thử tính năng",
+        ngay_muc_tieu="2026-12-19",
+        gio_bat_dau="09:00",
+        gio_ket_thuc="10:30",
+    )
+    assert kq_ai["thanh_cong"] is True
+    assert kq_ai["gio_bat_dau"] == "09:00"
+    assert kq_ai["gio_ket_thuc"] == "10:30"
+
+    # Kiểm tra giao diện không còn "Dời sang tối" và có đủ nút điều hướng & action mới
+    index_html = (THU_MUC_GOC / "giao_dien" / "index.html").read_text(encoding="utf-8")
+    sw_js = (THU_MUC_GOC / "giao_dien" / "dich-vu-nen.js").read_text(encoding="utf-8")
+    kh_js = (THU_MUC_GOC / "giao_dien" / "ma_nguon" / "ke_hoach_ui.js").read_text(encoding="utf-8")
+    kc_js = (THU_MUC_GOC / "giao_dien" / "ma_nguon" / "khung_chat.js").read_text(encoding="utf-8")
+
+    assert "kh-ngay-truoc" in index_html
+    assert "kh-ngay-sau" in index_html
+    assert "kh_doi_khi_khac" in sw_js
+    assert "Dời sang tối" not in sw_js
+    assert "Dời sang tối" not in kh_js
+    assert "Dời sang tối" not in kc_js
+    assert "Dời khi khác" in kh_js
+    assert "Dời khi khác" in kc_js
+    cau_hinh.lay_cai_dat.cache_clear()

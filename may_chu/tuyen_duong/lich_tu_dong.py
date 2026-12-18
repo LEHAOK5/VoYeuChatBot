@@ -8,8 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from may_chu.cau_hinh import lay_cai_dat
 from may_chu.dich_vu.lap_lich import (
     thuc_hien_kiem_tra_sap_mua,
+    thuc_hien_nhac_gom_ke_hoach_theo_buoi,
     thuc_hien_nhac_thoi_quen_chua_xong,
     thuc_hien_nhac_thoi_tiet_sang,
+    thuc_hien_quet_ke_hoach_theo_gio,
     thuc_hien_quet_nhac_nho,
     thuc_hien_tong_ket_ngay,
 )
@@ -71,3 +73,18 @@ def gui_du_bao_thoi_tiet_sang(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
 def quet_troi_sap_mua(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
     """Kiểm tra dự báo 1–3 giờ tới tại vị trí người dùng và nhắc khéo nếu sắp mưa."""
     return thuc_hien_kiem_tra_sap_mua(kho=kho, cai_dat=lay_cai_dat())
+
+
+@router.get("/quet-ke-hoach", dependencies=[Depends(xac_thuc_cron)])
+def quet_ke_hoach_theo_khung_gio(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
+    """Quét kế hoạch có khung giờ (nhắc trước 5 phút & hỏi thăm khi hết giờ)."""
+    return thuc_hien_quet_ke_hoach_theo_gio(kho=kho, cai_dat=lay_cai_dat())
+
+
+@router.get("/gom-ke-hoach", dependencies=[Depends(xac_thuc_cron)])
+def gom_ke_hoach_theo_buoi(
+    buoi: Optional[str] = Query(default=None),
+    kho: KhoDuLieu = Depends(lay_kho_du_lieu),
+):
+    """Nhắc gom 1 lần vào buổi sáng (08:00) hoặc chiều (15:00) cho kế hoạch chưa đặt giờ."""
+    return thuc_hien_nhac_gom_ke_hoach_theo_buoi(kho=kho, cai_dat=lay_cai_dat(), buoi=buoi)

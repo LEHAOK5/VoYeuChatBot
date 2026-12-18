@@ -67,12 +67,22 @@ create table if not exists public.ke_hoach (
     loai_ke_hoach text not null default 'ngay'
         check (loai_ke_hoach in ('ngay', 'tuan', 'thang')),
     ngay_muc_tieu date not null,
+    gio_bat_dau time,
+    gio_ket_thuc time,
+    da_nhac_truoc boolean not null default false,
+    da_nhac_ket_thuc boolean not null default false,
     muc_do_uu_tien text not null default 'trung_binh'
         check (muc_do_uu_tien in ('cao', 'trung_binh', 'thap')),
     da_hoan_thanh boolean not null default false,
     thoi_gian_hoan_thanh timestamptz,
     thoi_gian_tao timestamptz not null default now()
 );
+
+alter table public.ke_hoach
+    add column if not exists gio_bat_dau time,
+    add column if not exists gio_ket_thuc time,
+    add column if not exists da_nhac_truoc boolean not null default false,
+    add column if not exists da_nhac_ket_thuc boolean not null default false;
 
 create index if not exists idx_ke_hoach_loai_ngay
     on public.ke_hoach (loai_ke_hoach, ngay_muc_tieu, da_hoan_thanh);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-version" content="2026.12.18.4" />
+  <meta name="app-version" content="2026.12.18.5" />
   <meta name="theme-color" content="#1A1AFF" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -386,8 +386,33 @@
 
           <div class="mb-3.5 rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
             <div class="flex items-center justify-between gap-2 text-xs">
-              <span id="kh-nhan-ky" class="font-bold text-slate-800">Hôm nay</span>
-              <span id="kh-thong-ke-so" class="font-semibold text-chu_dao-600">0/0 (0%)</span>
+              <div class="flex min-w-0 items-center gap-1.5">
+                <button
+                  id="kh-ngay-truoc"
+                  type="button"
+                  aria-label="Kỳ trước"
+                  class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 transition hover:bg-chu_dao-50 hover:text-chu_dao-700"
+                >
+                  ◀
+                </button>
+                <span id="kh-nhan-ky" class="truncate font-bold text-slate-800">Hôm nay</span>
+                <button
+                  id="kh-ngay-sau"
+                  type="button"
+                  aria-label="Kỳ sau"
+                  class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 transition hover:bg-chu_dao-50 hover:text-chu_dao-700"
+                >
+                  ▶
+                </button>
+                <button
+                  id="kh-ve-hom-nay"
+                  type="button"
+                  class="hidden shrink-0 rounded-lg bg-chu_dao-50 px-2 py-0.5 text-[11px] font-semibold text-chu_dao-600 hover:bg-chu_dao-100"
+                >
+                  Hôm nay
+                </button>
+              </div>
+              <span id="kh-thong-ke-so" class="shrink-0 font-semibold text-chu_dao-600">0/0 (0%)</span>
             </div>
             <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
               <div
@@ -410,6 +435,29 @@
               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
               required
             />
+            <div id="kh-khung-gio-hang" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <span class="text-xs font-medium text-slate-600">Khung giờ (tùy chọn):</span>
+              <input
+                id="nhap-gio-bat-dau-kh"
+                type="time"
+                aria-label="Giờ bắt đầu dự kiến"
+                class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
+              />
+              <span class="text-xs text-slate-400">–</span>
+              <input
+                id="nhap-gio-ket-thuc-kh"
+                type="time"
+                aria-label="Giờ kết thúc dự kiến"
+                class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
+              />
+              <button
+                id="kh-xoa-gio-form"
+                type="button"
+                class="hidden rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-200"
+              >
+                Xóa giờ
+              </button>
+            </div>
             <div class="flex flex-col gap-2 sm:flex-row">
               <input
                 id="nhap-mo-ta-ke-hoach"

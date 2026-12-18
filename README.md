@@ -8,13 +8,13 @@
 - **Giai đoạn 2 — Trí tuệ nhân tạo Gemini (Function Calling)**: Hiểu tiếng Việt tự nhiên theo múi giờ `Asia/Ho_Chi_Minh` (`UTC+7`), tự tạo/xem/hoàn thành nhắc nhở, kế hoạch cá nhân, check-in thói quen (`chuoi_hien_tai`, `chuoi_ky_luc`) và tra cứu thời tiết qua `xem_thoi_tiet`.
 - **Giai đoạn 3 — Web Push VAPID độc lập**: Đăng ký thiết bị (`PushSubscription`), đẩy thông báo qua `pywebpush`, nút thao tác nhanh `[Đã xong]` / `[Hoãn 15 phút]` trên Service Worker và tự xóa thiết bị hết hạn (`404`/`410`).
 - **Giai đoạn 4 — Lập lịch tự động & Bảo mật PIN**: Quét nhắc nhở đến hạn (hỗ trợ lặp hằng ngày/tuần/tháng), tổng kết cuối ngày 22:00 bằng AI lưu vào hội thoại & đẩy thông báo, và khóa PIN cá nhân bằng JWT HttpOnly Cookie (`MA_PIN_CA_NHAN`).
-- **Tính năng mở rộng đã tích hợp**: Ra lệnh bằng giọng nói tiếng Việt (Web Speech API), gửi ảnh qua **Gemini Vision** tạo hàng loạt lịch nhắc, **Action Cards** & nút **`Sửa giờ`** trực tiếp ngay trong danh sách nhắc nhở, **Dark Mode** (`#0F172A`), bảng **Cài đặt (`⚙️`)** chọn âm thanh chuông & vị trí GPS, tab **Thống kê** vẽ biểu đồ tiến độ thói quen bằng Chart.js, **Kế hoạch cá nhân** (Ngày / Tuần / Tháng), **Smart Nudge 21:00 VN**, và **AI Thời tiết chủ động** (Open-Meteo gửi dự báo cả ngày vào chat lúc 06:00 sáng & nhắc khéo khi trời sắp mưa).
+- **Tính năng mở rộng đã tích hợp**: Ra lệnh bằng giọng nói tiếng Việt (Web Speech API), gửi ảnh qua **Gemini Vision** tạo hàng loạt lịch nhắc, **Action Cards** & nút **`Sửa giờ`** trực tiếp ngay trong danh sách nhắc nhở, **Dark Mode** (`#0F172A`), bảng **Cài đặt (`⚙️`)** chọn âm thanh chuông & vị trí GPS, tab **Thống kê** vẽ biểu đồ tiến độ thói quen bằng Chart.js, **Kế hoạch cá nhân** (điều hướng `◀`/`▶` giữa Hôm qua/Hôm nay/Ngày mai, khung giờ dự kiến kèm nhắc mở màn trước 5–10 phút, hỏi thăm hết giờ với `[Đã xong]`/`[Dời khi khác]`, nhắc gom `08:00` & `15:00` cho mục không đặt giờ), **Smart Nudge 21:00 VN**, và **AI Thời tiết chủ động** (Open-Meteo).
 
 ## Cấu trúc thư mục
 
 ```text
 BotChatAi/
-├── vercel.json                      # Điều hướng /api/* -> api/index.py, region sin1, Cron 06:00, 16:30, 21:00, 22:00 VN
+├── vercel.json                      # Điều hướng /api/* -> api/index.py, region sin1, Cron 06:00, 08:00, 15:00, 16:30, 21:00, 22:00 VN
 ├── requirements.txt                 # Thư viện Python cho Vercel & máy cục bộ
 ├── .python-version                  # Cố định Python 3.12
 ├── .env.example                     # Mẫu biến môi trường
@@ -76,6 +76,8 @@ BotChatAi/
    `https://<ten-mien-vercel>/api/lich-tu-dong/quet-nhac-nho?key=<CRON_SECRET>`
 4. **Vercel Cron** trong `vercel.json` tự động gọi:
    - `/api/lich-tu-dong/thoi-tiet-sang` lúc `0 23 * * *` (06:00 VN hằng ngày)
+   - `/api/lich-tu-dong/gom-ke-hoach?buoi=sang` lúc `0 1 * * *` (08:00 VN hằng ngày)
+   - `/api/lich-tu-dong/gom-ke-hoach?buoi=chieu` lúc `0 8 * * *` (15:00 VN hằng ngày)
    - `/api/lich-tu-dong/kiem-tra-sap-mua` lúc `30 9 * * *` (16:30 VN giờ tan tầm)
    - `/api/lich-tu-dong/nhac-thoi-quen` lúc `0 14 * * *` (21:00 VN hằng ngày)
    - `/api/lich-tu-dong/tong-ket-ngay` lúc `0 15 * * *` (22:00 VN hằng ngày)

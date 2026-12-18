@@ -1,9 +1,9 @@
 """Lược đồ Pydantic cho dữ liệu vào/ra của các API Vợ yêu."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 VaiTroTinNhan = Literal["nguoi_dung", "tro_ly"]
 QuyTacLap = Literal["khong", "hang_ngay", "hang_tuan", "hang_thang"]
@@ -128,15 +128,43 @@ class KeHoachTao(BaseModel):
     mo_ta: Optional[str] = Field(default=None, max_length=1000)
     loai_ke_hoach: LoaiKeHoach = "ngay"
     ngay_muc_tieu: Optional[date] = None
+    gio_bat_dau: Optional[time] = None
+    gio_ket_thuc: Optional[time] = None
     muc_do_uu_tien: MucDoUuTien = "trung_binh"
+
+    @model_validator(mode="after")
+    def kiem_tra_khung_gio(self) -> "KeHoachTao":
+        if (
+            self.gio_bat_dau is not None
+            and self.gio_ket_thuc is not None
+            and self.gio_ket_thuc <= self.gio_bat_dau
+        ):
+            raise ValueError("Giờ kết thúc phải sau giờ bắt đầu.")
+        return self
 
 
 class KeHoachCapNhat(BaseModel):
+    tieu_de: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    mo_ta: Optional[str] = Field(default=None, max_length=1000)
     da_hoan_thanh: Optional[bool] = None
     muc_do_uu_tien: Optional[MucDoUuTien] = None
     loai_ke_hoach: Optional[LoaiKeHoach] = None
     ngay_muc_tieu: Optional[date] = None
+    gio_bat_dau: Optional[time] = None
+    gio_ket_thuc: Optional[time] = None
+    xoa_khung_gio: bool = False
     hanh_dong_chuyen: Optional[Literal["lam_hom_nay", "doi_ngay_mai"]] = None
+
+    @model_validator(mode="after")
+    def kiem_tra_khung_gio(self) -> "KeHoachCapNhat":
+        if (
+            not self.xoa_khung_gio
+            and self.gio_bat_dau is not None
+            and self.gio_ket_thuc is not None
+            and self.gio_ket_thuc <= self.gio_bat_dau
+        ):
+            raise ValueError("Giờ kết thúc phải sau giờ bắt đầu.")
+        return self
 
 
 class KeHoachPhanHoi(BaseModel):
@@ -145,6 +173,10 @@ class KeHoachPhanHoi(BaseModel):
     mo_ta: Optional[str] = None
     loai_ke_hoach: LoaiKeHoach
     ngay_muc_tieu: date
+    gio_bat_dau: Optional[str] = None
+    gio_ket_thuc: Optional[str] = None
+    da_nhac_truoc: bool = False
+    da_nhac_ket_thuc: bool = False
     muc_do_uu_tien: MucDoUuTien
     da_hoan_thanh: bool
     thoi_gian_hoan_thanh: Optional[datetime] = None

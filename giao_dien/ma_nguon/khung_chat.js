@@ -1,6 +1,7 @@
 /* Quản lý khung chat, gửi ảnh Vision & hiển thị Action Cards (Sửa giờ / Hủy) */
 
 import {
+  capNhatKeHoach,
   capNhatNhacNho,
   guiTinNhanTroChuyen,
   layLichSuTinNhan,
@@ -264,10 +265,177 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
     return the;
   }
 
+  function taoTheHoiThamKeHoach(muc) {
+    const the = document.createElement("div");
+    the.className =
+      "mt-2 rounded-xl border border-chu_dao-200 bg-chu_dao-50/70 p-2.5 text-xs";
+
+    const dongDau = document.createElement("div");
+    dongDau.className = "flex items-center justify-between gap-2";
+
+    const tieuDeEl = document.createElement("p");
+    tieuDeEl.className = "font-semibold text-slate-800";
+    tieuDeEl.textContent = `📋 ${muc.tieu_de}`;
+
+    const badge = document.createElement("span");
+    badge.className =
+      "shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700";
+    badge.textContent = "Chờ xác nhận";
+
+    dongDau.append(tieuDeEl, badge);
+    the.appendChild(dongDau);
+
+    const khungGio =
+      muc.gio_bat_dau && muc.gio_ket_thuc
+        ? `${muc.gio_bat_dau} – ${muc.gio_ket_thuc}`
+        : muc.gio_bat_dau || muc.gio_ket_thuc || "";
+    if (khungGio) {
+      const dongGio = document.createElement("p");
+      dongGio.className = "mt-0.5 text-[11px] font-medium text-chu_dao-700";
+      dongGio.textContent = `🕒 ${khungGio}`;
+      the.appendChild(dongGio);
+    }
+
+    if (!muc.ma) return the;
+
+    const hangNut = document.createElement("div");
+    hangNut.className = "mt-2 flex flex-wrap items-center gap-1.5";
+
+    const nutXong = document.createElement("button");
+    nutXong.type = "button";
+    nutXong.className =
+      "rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-emerald-700";
+    nutXong.textContent = "Đã xong";
+
+    const nutDoi = document.createElement("button");
+    nutDoi.type = "button";
+    nutDoi.className =
+      "rounded-lg border border-chu_dao-200 bg-white px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100";
+    nutDoi.textContent = "Dời khi khác";
+
+    const formDoi = document.createElement("form");
+    formDoi.className =
+      "mt-2 hidden space-y-1.5 rounded-lg border border-slate-200 bg-white p-2";
+
+    const homNayIso = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    const ngayMaiIso = new Date(Date.now() + 31 * 3600 * 1000).toISOString().slice(0, 10);
+
+    const hangNgay = document.createElement("div");
+    hangNgay.className = "flex items-center gap-1";
+    const inputNgay = document.createElement("input");
+    inputNgay.type = "date";
+    inputNgay.required = true;
+    inputNgay.value = muc.ngay_muc_tieu || homNayIso;
+    inputNgay.className =
+      "min-w-0 flex-1 rounded-md border border-slate-200 px-1.5 py-1 text-[11px] text-slate-700 outline-none";
+
+    const nutNgayMai = document.createElement("button");
+    nutNgayMai.type = "button";
+    nutNgayMai.className =
+      "shrink-0 rounded-md border border-chu_dao-200 bg-chu_dao-50 px-2 py-1 text-[10px] font-medium text-chu_dao-700";
+    nutNgayMai.textContent = "Ngày mai";
+    nutNgayMai.addEventListener("click", () => {
+      inputNgay.value = ngayMaiIso;
+    });
+    hangNgay.append(inputNgay, nutNgayMai);
+
+    const hangGio = document.createElement("div");
+    hangGio.className = "flex items-center gap-1";
+    const inputBd = document.createElement("input");
+    inputBd.type = "time";
+    inputBd.value = muc.gio_bat_dau || "";
+    inputBd.className =
+      "min-w-0 flex-1 rounded-md border border-slate-200 px-1.5 py-1 text-[11px] text-slate-700 outline-none";
+    const dau = document.createElement("span");
+    dau.className = "text-[11px] text-slate-400";
+    dau.textContent = "–";
+    const inputKt = document.createElement("input");
+    inputKt.type = "time";
+    inputKt.value = muc.gio_ket_thuc || "";
+    inputKt.className =
+      "min-w-0 flex-1 rounded-md border border-slate-200 px-1.5 py-1 text-[11px] text-slate-700 outline-none";
+    hangGio.append(inputBd, dau, inputKt);
+
+    const hangLuu = document.createElement("div");
+    hangLuu.className = "flex items-center gap-1.5";
+    const nutLuu = document.createElement("button");
+    nutLuu.type = "submit";
+    nutLuu.className =
+      "rounded-md bg-chu_dao-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-chu_dao-700";
+    nutLuu.textContent = "Lưu lịch mới";
+    const nutDong = document.createElement("button");
+    nutDong.type = "button";
+    nutDong.className =
+      "rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600";
+    nutDong.textContent = "Đóng";
+    nutDong.addEventListener("click", () => formDoi.classList.add("hidden"));
+    hangLuu.append(nutLuu, nutDong);
+
+    formDoi.append(hangNgay, hangGio, hangLuu);
+
+    nutXong.addEventListener("click", async () => {
+      nutXong.disabled = true;
+      nutDoi.disabled = true;
+      try {
+        await capNhatKeHoach(muc.ma, { da_hoan_thanh: true });
+        tieuDeEl.className = "font-semibold text-slate-400 line-through";
+        badge.className =
+          "shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700";
+        badge.textContent = "Đã xong";
+        hangNut.remove();
+        formDoi.remove();
+        if (typeof khiCoCapNhatDuLieu === "function") await khiCoCapNhatDuLieu();
+      } catch (loi) {
+        nutXong.disabled = false;
+        nutDoi.disabled = false;
+        if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+      }
+    });
+
+    nutDoi.addEventListener("click", () => {
+      formDoi.classList.toggle("hidden");
+    });
+
+    formDoi.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const bd = inputBd.value || null;
+      const kt = inputKt.value || null;
+      if (bd && kt && kt <= bd) {
+        if (typeof khiCoLoi === "function") khiCoLoi("Giờ kết thúc phải sau giờ bắt đầu.");
+        return;
+      }
+      nutLuu.disabled = true;
+      try {
+        const xoaGio = !bd && !kt;
+        await capNhatKeHoach(muc.ma, {
+          ngay_muc_tieu: inputNgay.value,
+          da_hoan_thanh: false,
+          ...(xoaGio ? { xoa_khung_gio: true } : { gio_bat_dau: bd, gio_ket_thuc: kt }),
+        });
+        badge.className =
+          "shrink-0 rounded-full bg-chu_dao-50 px-2 py-0.5 text-[10px] font-semibold text-chu_dao-700";
+        badge.textContent = "Đã dời lịch";
+        formDoi.classList.add("hidden");
+        if (typeof khiCoCapNhatDuLieu === "function") await khiCoCapNhatDuLieu();
+      } catch (loi) {
+        if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+      } finally {
+        nutLuu.disabled = false;
+      }
+    });
+
+    hangNut.append(nutXong, nutDoi);
+    the.append(hangNut, formDoi);
+    return the;
+  }
+
   function taoTheActionCard(muc) {
     if (!muc || typeof muc !== "object") return null;
     if (muc.loai === "nhac_nho") {
       return taoTheNhacNho(muc);
+    }
+    if (muc.loai === "ke_hoach_hoi_tham") {
+      return taoTheHoiThamKeHoach(muc);
     }
     if (muc.loai === "ke_hoach") {
       const the = document.createElement("div");
@@ -275,7 +443,13 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
         "mt-2 flex items-center justify-between gap-2 rounded-xl border border-chu_dao-200 bg-chu_dao-50/70 px-2.5 py-2 text-xs";
       const nhan = document.createElement("span");
       nhan.className = "font-medium text-slate-800";
-      nhan.textContent = `📋 Kế hoạch: ${muc.tieu_de}`;
+      const khung =
+        muc.gio_bat_dau && muc.gio_ket_thuc
+          ? ` (${muc.gio_bat_dau}–${muc.gio_ket_thuc})`
+          : muc.gio_bat_dau
+            ? ` (từ ${muc.gio_bat_dau})`
+            : "";
+      nhan.textContent = `📋 Kế hoạch: ${muc.tieu_de}${khung}`;
       const badge = document.createElement("span");
       badge.className = "shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700";
       badge.textContent = "Đã thêm";
