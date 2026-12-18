@@ -1,9 +1,11 @@
 """Tuyến đường đăng ký thiết bị Web Push, thử nghiệm & quét cục bộ."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from may_chu.bao_mat import yeu_cau_xac_thuc
-from may_chu.cau_hinh import lay_cai_dat
+from may_chu.cau_hinh import gio_hien_tai_vn, lay_cai_dat
 from may_chu.dich_vu.gui_thong_bao import gui_thong_bao_thu_nghiem, kiem_tra_cau_hinh_vapid
 from may_chu.dich_vu.lap_lich import thuc_hien_quet_nhac_nho
 from may_chu.ket_noi_csdl import KhoDuLieu, lay_kho_du_lieu
@@ -67,3 +69,29 @@ def quet_nhac_nho_cuc_bo(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
             detail="Trên Vercel vui lòng dùng /api/lich-tu-dong/quet-nhac-nho kèm CRON_SECRET.",
         )
     return thuc_hien_quet_nhac_nho(kho=kho, cai_dat=cai_dat)
+
+
+@router.get("/trang-thai-cron")
+def lay_trang_thai_cron(
+    request: Request,
+    kho: KhoDuLieu = Depends(lay_kho_du_lieu),
+):
+    """Kiểm tra nhịp tim bộ quét tự động 1-phút từ bên ngoài để biết tắt app có báo đúng giờ không."""
+    cai_dat = lay_cai_dat()
+    hien_tai = gio_hien_tai_vn()
+    lan_gan_nhat = kho.lay_nhip_tim_cron()
+    dang_hoat_dong = bool(
+        lan_gan_nhat is not None and (hien_tai - lan_gan_nhat) <= timedelta(minutes=3)
+    )
+    base_url = str(request.base_url).rstrip("/")
+    khoa_hien_thi = (
+        cai_dat.cron_secret
+        if (cai_dat.ma_pin_ca_nhan and cai_dat.cron_secret)
+        else "DIEN_CRON_SECRET"
+    )
+    return {
+        "dang_hoat_dong": dang_hoat_dong,
+        "lan_quet_gan_nhat": lan_gan_nhat.isoformat() if lan_gan_nhat else None,
+        "co_cron_secret": bool(cai_dat.cron_secret),
+        "duong_dan_quet": f"{base_url}/api/lich-tu-dong/quet-nhac-nho?key={khoa_hien_thi}",
+    }

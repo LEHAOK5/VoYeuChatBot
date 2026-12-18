@@ -184,6 +184,10 @@ export function guiThongBaoThuNghiem() {
   });
 }
 
+export function layTrangThaiCron() {
+  return goiApi("/api/thong-bao/trang-thai-cron");
+}
+
 export function quetNhacNhoCucBo() {
   return goiApi("/api/thong-bao/quet-cuc-bo", {
     method: "POST",

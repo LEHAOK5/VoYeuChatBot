@@ -93,8 +93,12 @@ create table if not exists public.cai_dat_nguoi_dung (
     kinh_do double precision not null default 106.6297,
     ten_vi_tri text not null default 'TP. Hồ Chí Minh',
     bat_nhac_thoi_tiet boolean not null default true,
+    lan_quet_cron_gan_nhat timestamptz,
     thoi_gian_cap_nhat timestamptz not null default now()
 );
+
+alter table public.cai_dat_nguoi_dung
+    add column if not exists lan_quet_cron_gan_nhat timestamptz;
 
 -- Bật RLS để khóa truy cập công khai từ anon key phía trình duyệt;
 -- Kết nối Backend (Service Role / chủ bảng postgres) vẫn đọc ghi bình thường.

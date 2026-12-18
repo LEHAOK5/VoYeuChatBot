@@ -1381,3 +1381,65 @@ def test_nhac_gom_ke_hoach_theo_buoi_va_giao_dien(
     assert "Dời khi khác" in kh_js
     assert "Dời khi khác" in kc_js
     cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_nhip_tim_cron_va_nhac_tre_gio_goc(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    import json
+
+    cap_khoa = gui_thong_bao.sinh_cap_khoa_vapid()
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", cap_khoa["public_key"])
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", cap_khoa["private_key"])
+    monkeypatch.setenv("CRON_SECRET", "cron-heartbeat-secret")
+    cau_hinh.lay_cai_dat.cache_clear()
+
+    # Trước khi cron gọi -> dang_hoat_dong = False và không làm lộ CRON_SECRET khi chưa bật PIN
+    tt_truoc = client.get("/api/thong-bao/trang-thai-cron")
+    assert tt_truoc.status_code == 200
+    assert tt_truoc.json()["dang_hoat_dong"] is False
+    assert tt_truoc.json()["lan_quet_gan_nhat"] is None
+    assert "cron-heartbeat-secret" not in tt_truoc.json()["duong_dan_quet"]
+
+    # Gọi thủ công từ trình duyệt mở app (/api/nhac-nho/kiem-tra-den-han) không tính là nhịp tim Cron
+    client.post("/api/nhac-nho/kiem-tra-den-han")
+    assert client.get("/api/thong-bao/trang-thai-cron").json()["dang_hoat_dong"] is False
+
+    # Đăng ký thiết bị + tạo nhắc nhở lúc 17:30, giả lập quét lúc 17:32 (trễ > 90s) qua Cron
+    kho_tam.luu_thiet_bi_thong_bao("https://push.example/late-1730", "p256", "auth", "Android")
+    da_day: list[dict] = []
+
+    def fake_webpush(subscription_info, data, **kwargs):
+        da_day.append(json.loads(data))
+        return SimpleNamespace(status_code=201)
+
+    monkeypatch.setattr(gui_thong_bao, "webpush", fake_webpush)
+    kho_tam.tao_nhac_nho(
+        "Đi ăn cơm",
+        datetime(2026, 12, 18, 17, 30, tzinfo=cau_hinh.MUI_GIO_VN),
+        "khong",
+    )
+    moc_1732 = datetime(2026, 12, 18, 17, 32, tzinfo=cau_hinh.MUI_GIO_VN)
+    monkeypatch.setattr(lap_lich, "gio_hien_tai_vn", lambda: moc_1732)
+    monkeypatch.setattr("may_chu.tuyen_duong.thong_bao.gio_hien_tai_vn", lambda: moc_1732)
+    monkeypatch.setattr("may_chu.ket_noi_csdl.gio_hien_tai_vn", lambda: moc_1732)
+
+    cron_res = client.get("/api/lich-tu-dong/quet-nhac-nho?key=cron-heartbeat-secret")
+    assert cron_res.status_code == 200
+    assert cron_res.json()["so_nhac_nho_den_han"] == 1
+    assert da_day[-1]["tieu_de"] == "Vợ yêu nhắc anh (lịch 17:30)"
+    assert da_day[-1]["noi_dung"] == "Đi ăn cơm"
+
+    # Sau khi Cron quét -> dang_hoat_dong = True
+    tt_sau = client.get("/api/thong-bao/trang-thai-cron")
+    assert tt_sau.status_code == 200
+    assert tt_sau.json()["dang_hoat_dong"] is True
+    assert tt_sau.json()["lan_quet_gan_nhat"] is not None
+
+    # Kiểm tra có giao diện hiển thị trạng thái cron & workflow GitHub Actions
+    index_html = (THU_MUC_GOC / "giao_dien" / "index.html").read_text(encoding="utf-8")
+    assert "cd-trang-thai-cron" in index_html
+    assert (THU_MUC_GOC / ".github" / "workflows" / "quet_nhac_hen.yml").exists()
+    cau_hinh.lay_cai_dat.cache_clear()

@@ -189,6 +189,12 @@ class KhoDuLieu(ABC):
     ) -> dict[str, Any]: ...
 
     @abstractmethod
+    def ghi_nhan_nhip_tim_cron(self) -> datetime: ...
+
+    @abstractmethod
+    def lay_nhip_tim_cron(self) -> Optional[datetime]: ...
+
+    @abstractmethod
     def xoa_nhac_nho(self, ma: int) -> bool: ...
 
     @abstractmethod
@@ -933,6 +939,35 @@ class KhoPostgres(KhoDuLieu):
         assert row is not None
         return _chuan_hoa_vi_tri(row)
 
+    def ghi_nhan_nhip_tim_cron(self) -> datetime:
+        moc = gio_hien_tai_vn()
+        row = self._thuc_thi(
+            """
+            INSERT INTO public.cai_dat_nguoi_dung (ma, lan_quet_cron_gan_nhat)
+            VALUES ('mac_dinh', %s)
+            ON CONFLICT (ma) DO UPDATE SET
+                lan_quet_cron_gan_nhat = EXCLUDED.lan_quet_cron_gan_nhat
+            RETURNING lan_quet_cron_gan_nhat
+            """,
+            (moc,),
+            lay_mot=True,
+        )
+        assert row is not None
+        return _chuyen_thoi_gian(row["lan_quet_cron_gan_nhat"])
+
+    def lay_nhip_tim_cron(self) -> Optional[datetime]:
+        row = self._thuc_thi(
+            """
+            SELECT lan_quet_cron_gan_nhat
+            FROM public.cai_dat_nguoi_dung
+            WHERE ma = 'mac_dinh'
+            """,
+            lay_mot=True,
+        )
+        if not row or row.get("lan_quet_cron_gan_nhat") is None:
+            return None
+        return _chuyen_thoi_gian(row["lan_quet_cron_gan_nhat"])
+
 
 class KhoSupabase(KhoDuLieu):
     """Truy vấn Supabase qua supabase-py (HTTPS API)."""
@@ -1343,7 +1378,49 @@ class KhoSupabase(KhoDuLieu):
             .limit(1)
             .execute()
         )
-        return _chuan_hoa_vi_tri(res.data[0]) if res.data else _vi_tri_mac_dinh()
+        return _chuan_hoa_vi_tri(res.data[0])
+
+    def ghi_nhan_nhip_tim_cron(self) -> datetime:
+        moc = gio_hien_tai_vn()
+        moc_iso = moc.isoformat()
+        hien_co = (
+            self._client.table("cai_dat_nguoi_dung")
+            .select("ma")
+            .eq("ma", "mac_dinh")
+            .limit(1)
+            .execute()
+        )
+        if hien_co.data:
+            self._client.table("cai_dat_nguoi_dung").update(
+                {"lan_quet_cron_gan_nhat": moc_iso}
+            ).eq("ma", "mac_dinh").execute()
+        else:
+            mac_dinh = _vi_tri_mac_dinh()
+            self._client.table("cai_dat_nguoi_dung").upsert(
+                {
+                    "ma": "mac_dinh",
+                    "vi_do": mac_dinh["vi_do"],
+                    "kinh_do": mac_dinh["kinh_do"],
+                    "ten_vi_tri": mac_dinh["ten_vi_tri"],
+                    "bat_nhac_thoi_tiet": mac_dinh["bat_nhac_thoi_tiet"],
+                    "lan_quet_cron_gan_nhat": moc_iso,
+                    "thoi_gian_cap_nhat": moc_iso,
+                },
+                on_conflict="ma",
+            ).execute()
+        return moc
+
+    def lay_nhip_tim_cron(self) -> Optional[datetime]:
+        res = (
+            self._client.table("cai_dat_nguoi_dung")
+            .select("lan_quet_cron_gan_nhat")
+            .eq("ma", "mac_dinh")
+            .limit(1)
+            .execute()
+        )
+        if not res.data or res.data[0].get("lan_quet_cron_gan_nhat") is None:
+            return None
+        return _chuyen_thoi_gian(res.data[0]["lan_quet_cron_gan_nhat"]) if res.data else _vi_tri_mac_dinh()
 
     def cap_nhat_cai_dat_vi_tri(
         self,
@@ -1369,6 +1446,48 @@ class KhoSupabase(KhoDuLieu):
         )
         return _chuan_hoa_vi_tri(res.data[0])
 
+    def ghi_nhan_nhip_tim_cron(self) -> datetime:
+        moc = gio_hien_tai_vn()
+        moc_iso = moc.isoformat()
+        hien_co = (
+            self._client.table("cai_dat_nguoi_dung")
+            .select("ma")
+            .eq("ma", "mac_dinh")
+            .limit(1)
+            .execute()
+        )
+        if hien_co.data:
+            self._client.table("cai_dat_nguoi_dung").update(
+                {"lan_quet_cron_gan_nhat": moc_iso}
+            ).eq("ma", "mac_dinh").execute()
+        else:
+            mac_dinh = _vi_tri_mac_dinh()
+            self._client.table("cai_dat_nguoi_dung").upsert(
+                {
+                    "ma": "mac_dinh",
+                    "vi_do": mac_dinh["vi_do"],
+                    "kinh_do": mac_dinh["kinh_do"],
+                    "ten_vi_tri": mac_dinh["ten_vi_tri"],
+                    "bat_nhac_thoi_tiet": mac_dinh["bat_nhac_thoi_tiet"],
+                    "lan_quet_cron_gan_nhat": moc_iso,
+                    "thoi_gian_cap_nhat": moc_iso,
+                },
+                on_conflict="ma",
+            ).execute()
+        return moc
+
+    def lay_nhip_tim_cron(self) -> Optional[datetime]:
+        res = (
+            self._client.table("cai_dat_nguoi_dung")
+            .select("lan_quet_cron_gan_nhat")
+            .eq("ma", "mac_dinh")
+            .limit(1)
+            .execute()
+        )
+        if not res.data or res.data[0].get("lan_quet_cron_gan_nhat") is None:
+            return None
+        return _chuyen_thoi_gian(res.data[0]["lan_quet_cron_gan_nhat"])
+
 
 class KhoTamCucBo(KhoDuLieu):
     """Kho lưu trữ tạm trong RAM dành riêng cho kiểm thử tự động và chạy thử khi chưa nối DB."""
@@ -1383,6 +1502,7 @@ class KhoTamCucBo(KhoDuLieu):
         self._ke_hoach: list[dict[str, Any]] = []
         self._thiet_bi: dict[str, dict[str, Any]] = {}
         self._vi_tri: dict[str, Any] = _vi_tri_mac_dinh()
+        self._lan_quet_cron_gan_nhat: Optional[datetime] = None
         self._dem = {
             "tin_nhan": 0,
             "nhac_nho": 0,
@@ -1683,6 +1803,13 @@ class KhoTamCucBo(KhoDuLieu):
     def lay_cai_dat_vi_tri(self) -> dict[str, Any]:
         return dict(self._vi_tri)
 
+    def ghi_nhan_nhip_tim_cron(self) -> datetime:
+        self._lan_quet_cron_gan_nhat = gio_hien_tai_vn()
+        return self._lan_quet_cron_gan_nhat
+
+    def lay_nhip_tim_cron(self) -> Optional[datetime]:
+        return self._lan_quet_cron_gan_nhat
+
     def cap_nhat_cai_dat_vi_tri(
         self,
         vi_do: float,
@@ -1698,6 +1825,13 @@ class KhoTamCucBo(KhoDuLieu):
             "thoi_gian_cap_nhat": gio_hien_tai_vn(),
         }
         return dict(self._vi_tri)
+
+    def ghi_nhan_nhip_tim_cron(self) -> datetime:
+        self._lan_quet_cron_gan_nhat = gio_hien_tai_vn()
+        return self._lan_quet_cron_gan_nhat
+
+    def lay_nhip_tim_cron(self) -> Optional[datetime]:
+        return self._lan_quet_cron_gan_nhat
 
 
 _kho_mac_dinh: Optional[KhoDuLieu] = None

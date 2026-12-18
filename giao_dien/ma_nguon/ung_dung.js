@@ -118,6 +118,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   let danhSachNhacNhoCache = [];
   let danhSachThoiQuenCache = [];
+  let quanLyThongBao = null;
 
   function dangHienTabThongKe() {
     return window.innerWidth >= 1024
@@ -469,6 +470,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (boLocLucGoi !== boLocNhacNhoHienTai || soThaoTacDangGui > 0) return;
     danhSachNhacNhoCache = danhSach;
     veDanhSachNhacNho();
+    if (quanLyThongBao && (!boLocLucGoi || boLocLucGoi === "cho_nhac")) {
+      quanLyThongBao.capNhatLichHenTiepTheo(danhSach);
+    }
   }
 
   const formNhacNho = document.getElementById("bieu-mau-nhac-nho");
@@ -501,6 +505,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!boLocNhacNhoHienTai || nhacMoi.trang_thai === boLocNhacNhoHienTai) {
         danhSachNhacNhoCache.push(nhacMoi);
         veDanhSachNhacNho();
+      }
+      if (quanLyThongBao) {
+        quanLyThongBao.capNhatLichHenTiepTheo(danhSachNhacNhoCache);
       }
     } catch (loi) {
       hienThongBao(loi.message);
@@ -764,6 +771,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (thoiTietUI) {
       thoiTietUI.taiThoiTiet();
     }
+    if (quanLyThongBao) {
+      void quanLyThongBao.kiemTraTrangThaiCron();
+    }
   }
 
   function dongHopThoaiCaiDat() {
@@ -898,7 +908,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  const quanLyThongBao = khoiTaoDangKyThongBao({
+  quanLyThongBao = khoiTaoDangKyThongBao({
     hienThongBao,
     khiCoCapNhatNhacNho: taiNhacNho,
     khiCoCapNhatDuLieu: async () => {

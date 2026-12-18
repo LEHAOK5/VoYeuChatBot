@@ -6,6 +6,7 @@ import {
   kiemTraKeHoachThongMinh,
   kiemTraNhacNhoDenHan,
   layKhoaCongKhaiThongBao,
+  layTrangThaiCron,
 } from "./giao_tiep_api.js";
 
 function urlBase64SangUint8Array(base64String) {
@@ -53,7 +54,12 @@ export function khoiTaoDangKyThongBao({
   const chamThongBao = document.getElementById("cham-trang-thai-thong-bao");
   const nutThuGui = document.getElementById("nut-thu-thong-bao");
   const dongTrangThaiPush = document.getElementById("cd-trang-thai-push");
+  const trangThaiCronEl = document.getElementById("cd-trang-thai-cron");
+  const huongDanCronEl = document.getElementById("cd-huong-dan-cron");
+  const nutChepCronEl = document.getElementById("cd-chep-link-cron");
   let boDemQuetNhacHen = null;
+  let boDemMocChinhXac = null;
+  let duongDanCronHienTai = `${window.location.origin}/api/lich-tu-dong/quet-nhac-nho?key=DIEN_CRON_SECRET`;
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
@@ -273,10 +279,86 @@ export function khoiTaoDangKyThongBao({
     }, 20_000);
   }
 
+  async function kiemTraTrangThaiCron() {
+    if (!trangThaiCronEl) return;
+    try {
+      const tt = await layTrangThaiCron();
+      if (tt?.duong_dan_quet) {
+        duongDanCronHienTai = tt.duong_dan_quet;
+      }
+      if (tt?.dang_hoat_dong) {
+        const gioVn = tt.lan_quet_gan_nhat
+          ? new Date(tt.lan_quet_gan_nhat).toLocaleTimeString("vi-VN", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+              timeZone: "Asia/Ho_Chi_Minh",
+            })
+          : "";
+        trangThaiCronEl.textContent = gioVn
+          ? `Đang chạy ngầm 24/7 (quét lúc ${gioVn})`
+          : "Đang chạy ngầm 24/7";
+        trangThaiCronEl.className = "text-[11px] font-medium text-emerald-600";
+        if (huongDanCronEl) huongDanCronEl.classList.add("hidden");
+      } else {
+        trangThaiCronEl.textContent = tt?.lan_quet_gan_nhat
+          ? "Tạm gián đoạn (chỉ báo khi đang mở app)"
+          : "Chưa bật Cron 1 phút (hiện chỉ báo khi mở app)";
+        trangThaiCronEl.className = "text-[11px] font-medium text-amber-600";
+        if (huongDanCronEl) huongDanCronEl.classList.remove("hidden");
+      }
+    } catch (_) {
+      trangThaiCronEl.textContent = "Chưa kiểm tra được trạng thái Cron.";
+      trangThaiCronEl.className = "text-[11px] text-slate-500";
+    }
+  }
+
+  if (nutChepCronEl) {
+    nutChepCronEl.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(duongDanCronHienTai);
+        hienThongBao("Đã chép link Cron! Hãy dán vào lịch 1 phút trên cron-job.org.");
+      } catch (_) {
+        hienThongBao(`Link Cron: ${duongDanCronHienTai}`);
+      }
+    });
+  }
+
+  function capNhatLichHenTiepTheo(danhSachNhacNho) {
+    if (boDemMocChinhXac !== null) {
+      window.clearTimeout(boDemMocChinhXac);
+      boDemMocChinhXac = null;
+    }
+    if (!Array.isArray(danhSachNhacNho) || danhSachNhacNho.length === 0) return;
+    const bayGio = Date.now();
+    let mocSomNhat = null;
+    for (const nn of danhSachNhacNho) {
+      if (!nn || nn.trang_thai !== "cho_nhac" || !nn.thoi_gian_nhac) continue;
+      const ms = new Date(nn.thoi_gian_nhac).getTime();
+      if (Number.isNaN(ms)) continue;
+      if (ms >= bayGio - 1000 && ms <= bayGio + 3600_000) {
+        if (mocSomNhat === null || ms < mocSomNhat) {
+          mocSomNhat = ms;
+        }
+      }
+    }
+    if (mocSomNhat !== null) {
+      const choMs = Math.max(400, mocSomNhat - bayGio + 250);
+      boDemMocChinhXac = window.setTimeout(() => {
+        boDemMocChinhXac = null;
+        void kiemTraDenHanNgay();
+      }, choMs);
+    }
+  }
+
   function dungQuetNhacHen() {
     if (boDemQuetNhacHen !== null) {
       window.clearInterval(boDemQuetNhacHen);
       boDemQuetNhacHen = null;
+    }
+    if (boDemMocChinhXac !== null) {
+      window.clearTimeout(boDemMocChinhXac);
+      boDemMocChinhXac = null;
     }
   }
 
@@ -285,5 +367,7 @@ export function khoiTaoDangKyThongBao({
     batDauQuetNhacHen,
     dungQuetNhacHen,
     kiemTraDenHanNgay,
+    kiemTraTrangThaiCron,
+    capNhatLichHenTiepTheo,
   };
 }

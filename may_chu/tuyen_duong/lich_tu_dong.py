@@ -48,7 +48,7 @@ def xac_thuc_cron(
 @router.get("/quet-nhac-nho", dependencies=[Depends(xac_thuc_cron)])
 def quet_nhac_nho_den_han(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
     """Quét nhắc nhở đến hạn, gửi Web Push và tạo lịch lặp kế tiếp."""
-    return thuc_hien_quet_nhac_nho(kho=kho, cai_dat=lay_cai_dat())
+    return thuc_hien_quet_nhac_nho(kho=kho, cai_dat=lay_cai_dat(), danh_dau_cron=True)
 
 
 @router.get("/tong-ket-ngay", dependencies=[Depends(xac_thuc_cron)])

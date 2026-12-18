@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-version" content="2026.12.18.5" />
+  <meta name="app-version" content="2026.12.18.6" />
   <meta name="theme-color" content="#1A1AFF" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -698,6 +698,27 @@
             >
               <span>Gửi thử</span>
             </button>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 bg-white p-2.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-semibold text-slate-800">Báo giờ khi tắt app (24/7)</p>
+                <p id="cd-trang-thai-cron" class="text-[11px] text-slate-500">
+                  Đang kiểm tra bộ quét tự động...
+                </p>
+              </div>
+              <button
+                id="cd-chep-link-cron"
+                type="button"
+                class="shrink-0 rounded-lg border border-chu_dao-200 bg-chu_dao-50 px-2.5 py-1 text-[11px] font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100"
+              >
+                Chép link Cron
+              </button>
+            </div>
+            <p id="cd-huong-dan-cron" class="mt-1.5 hidden text-[11px] leading-relaxed text-amber-700">
+              Để điện thoại reo đúng từng phút dù đang tắt app: tạo job 1 phút miễn phí trên cron-job.org rồi dán link vừa chép (điền CRON_SECRET của bạn).
+            </p>
           </div>
 
           <div class="flex flex-wrap gap-2 pt-1">

@@ -14,7 +14,7 @@ load_dotenv(THU_MUC_GOC / ".env")
 
 TEN_DU_AN = "Vợ yêu"
 MO_TA_DU_AN = "Trợ lý nhắc nhở & theo dõi thói quen cá nhân"
-PHIEN_BAN_GIAO_DIEN = "2026.12.18.5"
+PHIEN_BAN_GIAO_DIEN = "2026.12.18.6"
 
 try:
     MUI_GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")

@@ -64,9 +64,12 @@ def thuc_hien_quet_nhac_nho(
     kho: KhoDuLieu,
     cai_dat: CaiDatHeThong,
     webpush_fn: Optional[Callable[..., Any]] = None,
+    danh_dau_cron: bool = False,
 ) -> dict[str, Any]:
     """Quét toàn bộ nhắc nhở đến hạn, đẩy Web Push, cập nhật 'da_gui' và tạo lịch lặp mới."""
     hien_tai = gio_hien_tai_vn()
+    if danh_dau_cron:
+        kho.ghi_nhan_nhip_tim_cron()
     den_han = kho.lay_nhac_nho_den_han(hien_tai)
 
     so_nhac_da_xu_ly = 0
@@ -101,9 +104,17 @@ def thuc_hien_quet_nhac_nho(
                 )
                 so_lich_lap_moi += 1
 
+        moc_nhac = chuan_hoa_gio_vn(nn["thoi_gian_nhac"])
+        tre_giay = (hien_tai - moc_nhac).total_seconds()
+        tieu_de_push = (
+            f"Vợ yêu nhắc anh (lịch {moc_nhac.strftime('%H:%M')})"
+            if tre_giay > 90
+            else "Vợ yêu nhắc anh"
+        )
+
         ket_qua_push = gui_web_push_hang_loat(
             kho=kho,
-            tieu_de="Vợ yêu nhắc anh",
+            tieu_de=tieu_de_push,
             noi_dung=nn["cong_viec"],
             public_key=cai_dat.vapid_public_key,
             private_key=cai_dat.vapid_private_key,
