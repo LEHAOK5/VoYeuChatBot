@@ -107,6 +107,10 @@ export function ghiNhanThoiQuen(ma, daHoanThanh = true) {
   });
 }
 
+export function layThongKeThoiQuen(phamVi = "tuan") {
+  return goiApi(`/api/thoi-quen/thong-ke?pham_vi=${encodeURIComponent(phamVi)}`);
+}
+
 export function layKhoaCongKhaiThongBao() {
   return goiApi("/api/thong-bao/khoa-cong-khai");
 }

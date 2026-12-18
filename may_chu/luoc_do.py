@@ -79,3 +79,36 @@ class DangKyThietBiThongBao(BaseModel):
 
 class DangNhapPin(BaseModel):
     ma_pin: str = Field(..., min_length=1, max_length=128)
+
+
+class ThongKeNgay(BaseModel):
+    ngay_iso: str
+    nhan_ngay: str
+    so_hoan_thanh: int
+    ty_le_phan_tram: float
+
+
+class ThongKeTungThoiQuen(BaseModel):
+    ma: int
+    ten_thoi_quen: str
+    so_ngay_hoan_thanh: int
+    tong_ngay: int
+    ty_le_phan_tram: float
+    chuoi_hien_tai: int
+    chuoi_ky_luc: int
+
+
+class ThongKeTongQuan(BaseModel):
+    tong_thoi_quen: int
+    ty_le_trung_binh: float
+    tong_luot_hoan_thanh: int
+    ky_luc_cao_nhat: int
+
+
+class ThongKeThoiQuenPhanHoi(BaseModel):
+    pham_vi: Literal["tuan", "thang"]
+    tu_ngay: date
+    den_ngay: date
+    tong_quan: ThongKeTongQuan
+    theo_ngay: list[ThongKeNgay]
+    theo_thoi_quen: list[ThongKeTungThoiQuen]

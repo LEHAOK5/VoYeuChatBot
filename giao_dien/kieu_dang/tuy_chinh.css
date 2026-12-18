@@ -23,6 +23,12 @@ body {
   }
 }
 
+@media (min-width: 1024px) {
+  .lg-an-khung {
+    display: none !important;
+  }
+}
+
 .cuon-muot::-webkit-scrollbar {
   width: 6px;
 }

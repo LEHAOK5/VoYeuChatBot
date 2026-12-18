@@ -1,11 +1,22 @@
 """Tuyến đường quản lý thói quen & check-in hằng ngày."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from may_chu.bao_mat import yeu_cau_xac_thuc
 from may_chu.cau_hinh import ngay_hom_nay_vn
+from may_chu.dich_vu.thong_ke_thoi_quen import (
+    tinh_khoang_ngay_thong_ke,
+    tinh_thong_ke_thoi_quen,
+)
 from may_chu.ket_noi_csdl import KhoDuLieu, lay_kho_du_lieu
-from may_chu.luoc_do import ThoiQuenGhiNhan, ThoiQuenPhanHoi, ThoiQuenTao
+from may_chu.luoc_do import (
+    ThoiQuenGhiNhan,
+    ThoiQuenPhanHoi,
+    ThoiQuenTao,
+    ThongKeThoiQuenPhanHoi,
+)
 
 router = APIRouter(
     prefix="/api/thoi-quen",
@@ -18,6 +29,24 @@ router = APIRouter(
 def danh_sach_thoi_quen(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
     """Lấy danh sách thói quen đang theo dõi kèm trạng thái hoàn thành hôm nay."""
     return kho.lay_thoi_quen(ngay_kiem_tra=ngay_hom_nay_vn(), chi_dang_hoat_dong=True)
+
+
+@router.get("/thong-ke", response_model=ThongKeThoiQuenPhanHoi)
+def thong_ke_tien_do_thoi_quen(
+    pham_vi: Literal["tuan", "thang"] = Query(default="tuan"),
+    kho: KhoDuLieu = Depends(lay_kho_du_lieu),
+):
+    """Thống kê tỷ lệ hoàn thành thói quen theo tuần (7 ngày) hoặc tháng (30 ngày)."""
+    hom_nay = ngay_hom_nay_vn()
+    tu_ngay, den_ngay, _ = tinh_khoang_ngay_thong_ke(pham_vi, hom_nay)
+    ds_thoi_quen = kho.lay_thoi_quen(ngay_kiem_tra=hom_nay, chi_dang_hoat_dong=True)
+    ds_nhat_ky = kho.lay_nhat_ky_thoi_quen(tu_ngay=tu_ngay, den_ngay=den_ngay)
+    return tinh_thong_ke_thoi_quen(
+        danh_sach_thoi_quen=ds_thoi_quen,
+        danh_sach_nhat_ky=ds_nhat_ky,
+        pham_vi=pham_vi,
+        ngay_moc=hom_nay,
+    )
 
 
 @router.post("", response_model=ThoiQuenPhanHoi, status_code=status.HTTP_201_CREATED)

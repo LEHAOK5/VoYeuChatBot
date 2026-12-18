@@ -17,7 +17,7 @@ if str(THU_MUC_GOC) not in sys.path:
 
 from api.index import app
 from may_chu import cau_hinh
-from may_chu.dich_vu import gui_thong_bao, lap_lich, xu_ly_ai
+from may_chu.dich_vu import gui_thong_bao, lap_lich, thong_ke_thoi_quen, xu_ly_ai
 from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
 from may_chu.ket_noi_csdl import KhoTamCucBo, lay_kho_du_lieu
 
@@ -76,6 +76,10 @@ def test_suc_khoe_va_tai_nguyen_tinh(client: TestClient):
     assert trang_chu.status_code == 200
     assert "Vợ yêu" in trang_chu.text
     assert "#1A1AFF" in trang_chu.text
+    assert "nut-micro" in trang_chu.text
+    assert "tab-thong-ke" in trang_chu.text
+    assert "bieu-do-xu-huong" in trang_chu.text
+    assert "bieu-do-thoi-quen" in trang_chu.text
 
     manifest = client.get("/manifest.json")
     assert manifest.status_code == 200
@@ -473,4 +477,59 @@ def test_bao_mat_ma_pin_ca_nhan(client: TestClient, monkeypatch: pytest.MonkeyPa
     # Đăng xuất -> cookie bị xóa -> quay lại 401
     client.post("/api/xac-thuc/dang-xuat")
     assert client.get("/api/tin-nhan").status_code == 401
+    assert client.get("/api/thoi-quen/thong-ke").status_code == 401
     cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_thong_ke_thoi_quen_tuan_va_thang(client: TestClient, kho_tam: KhoTamCucBo):
+    hom_nay = cau_hinh.ngay_hom_nay_vn()
+
+    # Khi chưa có thói quen nào -> không lỗi chia cho 0
+    trong = client.get("/api/thoi-quen/thong-ke?pham_vi=tuan")
+    assert trong.status_code == 200
+    assert trong.json()["tong_quan"]["tong_thoi_quen"] == 0
+    assert len(trong.json()["theo_ngay"]) == 7
+
+    # Tạo 2 thói quen và ghi nhận 3 ngày trong tuần
+    tq1 = kho_tam.tao_thoi_quen("Đọc sách", 1)
+    tq2 = kho_tam.tao_thoi_quen("Tập thể dục", 1)
+    kho_tam.ghi_nhan_thoi_quen(tq1["ma"], hom_nay, True)
+    kho_tam.ghi_nhan_thoi_quen(tq1["ma"], hom_nay - timedelta(days=1), True)
+    kho_tam.ghi_nhan_thoi_quen(tq2["ma"], hom_nay, True)
+
+    tuan = client.get("/api/thoi-quen/thong-ke?pham_vi=tuan")
+    assert tuan.status_code == 200
+    dt_tuan = tuan.json()
+    assert dt_tuan["pham_vi"] == "tuan"
+    assert len(dt_tuan["theo_ngay"]) == 7
+    assert dt_tuan["tong_quan"]["tong_thoi_quen"] == 2
+    assert dt_tuan["tong_quan"]["tong_luot_hoan_thanh"] == 3
+    assert dt_tuan["theo_ngay"][-1]["ty_le_phan_tram"] == 100.0
+    assert dt_tuan["theo_ngay"][-2]["ty_le_phan_tram"] == 50.0
+    assert dt_tuan["theo_thoi_quen"][0]["ten_thoi_quen"] == "Đọc sách"
+    assert dt_tuan["theo_thoi_quen"][0]["so_ngay_hoan_thanh"] == 2
+
+    thang = client.get("/api/thoi-quen/thong-ke?pham_vi=thang")
+    assert thang.status_code == 200
+    dt_thang = thang.json()
+    assert dt_thang["pham_vi"] == "thang"
+    assert len(dt_thang["theo_ngay"]) == 30
+    assert dt_thang["tong_quan"]["tong_luot_hoan_thanh"] == 3
+
+    # Kiểm tra thuần logic khi dữ liệu nằm ngoài phạm vi 7 ngày vẫn tính đúng trong 30 ngày
+    ngay_xa = hom_nay - timedelta(days=10)
+    kho_tam.ghi_nhan_thoi_quen(tq2["ma"], ngay_xa, True)
+    kq_tuan = thong_ke_thoi_quen.tinh_thong_ke_thoi_quen(
+        danh_sach_thoi_quen=kho_tam.lay_thoi_quen(hom_nay),
+        danh_sach_nhat_ky=kho_tam.lay_nhat_ky_thoi_quen(hom_nay - timedelta(days=6), hom_nay),
+        pham_vi="tuan",
+        ngay_moc=hom_nay,
+    )
+    assert kq_tuan["tong_quan"]["tong_luot_hoan_thanh"] == 3
+    kq_thang = thong_ke_thoi_quen.tinh_thong_ke_thoi_quen(
+        danh_sach_thoi_quen=kho_tam.lay_thoi_quen(hom_nay),
+        danh_sach_nhat_ky=kho_tam.lay_nhat_ky_thoi_quen(hom_nay - timedelta(days=29), hom_nay),
+        pham_vi="thang",
+        ngay_moc=hom_nay,
+    )
+    assert kq_thang["tong_quan"]["tong_luot_hoan_thanh"] == 4

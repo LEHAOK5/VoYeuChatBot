@@ -8,6 +8,7 @@
 - **Giai đoạn 2 — Trí tuệ nhân tạo Gemini (Function Calling)**: Hiểu tiếng Việt tự nhiên theo múi giờ `Asia/Ho_Chi_Minh` (`UTC+7`), tự tạo/xem/hoàn thành nhắc nhở và check-in thói quen (`chuoi_hien_tai`, `chuoi_ky_luc`).
 - **Giai đoạn 3 — Web Push VAPID độc lập**: Đăng ký thiết bị (`PushSubscription`), đẩy thông báo qua `pywebpush`, nút thao tác nhanh `[Đã xong]` / `[Hoãn 15 phút]` trên Service Worker và tự xóa thiết bị hết hạn (`404`/`410`).
 - **Giai đoạn 4 — Lập lịch tự động & Bảo mật PIN**: Quét nhắc nhở đến hạn (hỗ trợ lặp hằng ngày/tuần/tháng), tổng kết cuối ngày 22:00 bằng AI lưu vào hội thoại & đẩy thông báo, và khóa PIN cá nhân bằng JWT HttpOnly Cookie (`MA_PIN_CA_NHAN`).
+- **Tính năng mở rộng đã tích hợp**: Ra lệnh bằng giọng nói tiếng Việt (Web Speech API), chuông reo nhắc hẹn kiểu Messenger và tab **Thống kê** vẽ biểu đồ tiến độ thói quen theo tuần/tháng bằng Chart.js.
 
 ## Cấu trúc thư mục
 

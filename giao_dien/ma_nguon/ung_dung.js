@@ -24,6 +24,7 @@ import {
   xoaNhacNho,
 } from "./giao_tiep_api.js";
 import { khoiTaoKhungChat } from "./khung_chat.js";
+import { khoiTaoThongKeUI } from "./thong_ke_ui.js";
 
 const NHAN_LAP = {
   khong: "Một lần",
@@ -71,7 +72,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     "tro-chuyen": document.getElementById("tab-tro-chuyen"),
     "nhac-nho": document.getElementById("tab-nhac-nho"),
     "thoi-quen": document.getElementById("tab-thoi-quen"),
+    "thong-ke": document.getElementById("tab-thong-ke"),
   };
+  const cacNutCotPhai = document.querySelectorAll(".nut-cot-phai");
+  const khungNhacVaThoiQuen = document.getElementById("khung-nhac-va-thoi-quen");
+  const tabThongKeEl = document.getElementById("tab-thong-ke");
 
   let boLocNhacNhoHienTai = "cho_nhac";
   let henGioAnTrangThai = null;
@@ -85,9 +90,28 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, 5000);
   }
 
+  function chuyenCotPhaiDesktop(cheDo) {
+    const dangXemThongKe = cheDo === "thong-ke";
+    if (khungNhacVaThoiQuen) {
+      khungNhacVaThoiQuen.classList.toggle("lg-an-khung", dangXemThongKe);
+    }
+    if (tabThongKeEl) {
+      tabThongKeEl.classList.toggle("lg-an-khung", !dangXemThongKe);
+    }
+    cacNutCotPhai.forEach((nut) => {
+      const chon = nut.dataset.cotPhai === cheDo;
+      nut.className = chon
+        ? "nut-cot-phai rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white transition"
+        : "nut-cot-phai rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-200";
+    });
+    if (dangXemThongKe && thongKeUI) {
+      thongKeUI.taiThongKe();
+    }
+  }
+
   function chuyenTab(tenTab) {
     Object.entries(cacSectionTab).forEach(([ten, el]) => {
-      el.classList.toggle("tab-an-mobile", ten !== tenTab);
+      if (el) el.classList.toggle("tab-an-mobile", ten !== tenTab);
     });
     cacNutTab.forEach((nut) => {
       const dangChon = nut.dataset.tab === tenTab;
@@ -96,11 +120,20 @@ document.addEventListener("DOMContentLoaded", async () => {
       nut.classList.toggle("text-slate-500", !dangChon);
       nut.classList.toggle("font-medium", !dangChon);
     });
+    if (tenTab === "thong-ke" && thongKeUI) {
+      thongKeUI.taiThongKe();
+    }
   }
 
   cacNutTab.forEach((nut) => {
     nut.addEventListener("click", () => chuyenTab(nut.dataset.tab));
   });
+
+  cacNutCotPhai.forEach((nut) => {
+    nut.addEventListener("click", () => chuyenCotPhaiDesktop(nut.dataset.cotPhai));
+  });
+
+  const thongKeUI = khoiTaoThongKeUI({ khiCoLoi: hienThongBao });
 
   // Render danh sách nhắc nhở (dùng textContent tránh XSS)
   const dsNhacNhoEl = document.getElementById("danh-sach-nhac-nho");
@@ -294,7 +327,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       nutCheckIn.addEventListener("click", async () => {
         try {
           await ghiNhanThoiQuen(tq.ma, !tq.da_hoan_thanh_hom_nay);
-          await taiThoiQuen();
+          await Promise.all([taiThoiQuen(), thongKeUI.taiThongKe()]);
         } catch (loi) {
           hienThongBao(loi.message);
         }
@@ -314,7 +347,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       await taoThoiQuen(ten);
       inputTen.value = "";
-      await taiThoiQuen();
+      await Promise.all([taiThoiQuen(), thongKeUI.taiThongKe()]);
     } catch (loi) {
       hienThongBao(loi.message);
     }
@@ -457,7 +490,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const khungChat = khoiTaoKhungChat({
     khiCoCapNhatDuLieu: async () => {
-      await Promise.all([taiNhacNho(), taiThoiQuen()]);
+      await Promise.all([taiNhacNho(), taiThoiQuen(), thongKeUI.taiThongKe()]);
     },
     khiCoLoi: hienThongBao,
   });
@@ -466,7 +499,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     hienThongBao,
     khiCoCapNhatNhacNho: taiNhacNho,
     khiCoCapNhatDuLieu: async () => {
-      await Promise.all([khungChat.taiLichSu(), taiNhacNho(), taiThoiQuen()]);
+      await Promise.all([
+        khungChat.taiLichSu(),
+        taiNhacNho(),
+        taiThoiQuen(),
+        thongKeUI.taiThongKe(),
+      ]);
     },
     khiCoNhacNhoDenHan: xuLyNhacNhoDenHan,
     khiThuChuong: () => {
@@ -514,7 +552,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     dangDongBo = true;
     if (nutDongBo) nutDongBo.disabled = true;
     try {
-      await Promise.all([khungChat.taiLichSu(), taiNhacNho(), taiThoiQuen()]);
+      await Promise.all([
+        khungChat.taiLichSu(),
+        taiNhacNho(),
+        taiThoiQuen(),
+        thongKeUI.taiThongKe(),
+      ]);
       if (hienThongBaoXong) {
         hienThongBao("Đã cập nhật dữ liệu mới nhất.");
       }

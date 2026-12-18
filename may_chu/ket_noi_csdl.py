@@ -94,6 +94,11 @@ class KhoDuLieu(ABC):
     @abstractmethod
     def xoa_thiet_bi_theo_dia_chi(self, dia_chi_push: str) -> bool: ...
 
+    @abstractmethod
+    def lay_nhat_ky_thoi_quen(
+        self, tu_ngay: date, den_ngay: date
+    ) -> list[dict[str, Any]]: ...
+
     def tim_thoi_quen_theo_ten(self, ten_thoi_quen: str) -> Optional[dict[str, Any]]:
         """Tìm thói quen đang hoạt động khớp theo tên (ưu tiên khớp chính xác, rồi chứa từ khóa)."""
         muc_tieu = " ".join(ten_thoi_quen.strip().casefold().split())
@@ -431,6 +436,29 @@ class KhoPostgres(KhoDuLieu):
         )
         return row is not None
 
+    def lay_nhat_ky_thoi_quen(
+        self, tu_ngay: date, den_ngay: date
+    ) -> list[dict[str, Any]]:
+        rows = self._thuc_thi(
+            """
+            SELECT ma_thoi_quen, ngay_ghi_nhan, da_hoan_thanh
+            FROM public.nhat_ky_thoi_quen
+            WHERE ngay_ghi_nhan >= %s AND ngay_ghi_nhan <= %s AND da_hoan_thanh = TRUE
+            ORDER BY ngay_ghi_nhan ASC, ma_thoi_quen ASC
+            """,
+            (tu_ngay, den_ngay),
+        )
+        ket_qua = []
+        for r in rows or []:
+            ket_qua.append(
+                {
+                    "ma_thoi_quen": int(r["ma_thoi_quen"]),
+                    "ngay_ghi_nhan": _chuyen_ngay(r["ngay_ghi_nhan"]),
+                    "da_hoan_thanh": bool(r["da_hoan_thanh"]),
+                }
+            )
+        return ket_qua
+
 
 class KhoSupabase(KhoDuLieu):
     """Truy vấn Supabase qua supabase-py (HTTPS API)."""
@@ -687,6 +715,27 @@ class KhoSupabase(KhoDuLieu):
         )
         return bool(res.data)
 
+    def lay_nhat_ky_thoi_quen(
+        self, tu_ngay: date, den_ngay: date
+    ) -> list[dict[str, Any]]:
+        res = (
+            self._client.table("nhat_ky_thoi_quen")
+            .select("ma_thoi_quen, ngay_ghi_nhan, da_hoan_thanh")
+            .gte("ngay_ghi_nhan", tu_ngay.isoformat())
+            .lte("ngay_ghi_nhan", den_ngay.isoformat())
+            .eq("da_hoan_thanh", True)
+            .order("ngay_ghi_nhan", desc=False)
+            .execute()
+        )
+        return [
+            {
+                "ma_thoi_quen": int(r["ma_thoi_quen"]),
+                "ngay_ghi_nhan": _chuyen_ngay(r["ngay_ghi_nhan"]),
+                "da_hoan_thanh": bool(r["da_hoan_thanh"]),
+            }
+            for r in (res.data or [])
+        ]
+
 
 class KhoTamCucBo(KhoDuLieu):
     """Kho lưu trữ tạm trong RAM dành riêng cho kiểm thử tự động và chạy thử khi chưa nối DB."""
@@ -860,6 +909,22 @@ class KhoTamCucBo(KhoDuLieu):
 
     def xoa_thiet_bi_theo_dia_chi(self, dia_chi_push: str) -> bool:
         return self._thiet_bi.pop(dia_chi_push, None) is not None
+
+    def lay_nhat_ky_thoi_quen(
+        self, tu_ngay: date, den_ngay: date
+    ) -> list[dict[str, Any]]:
+        ket_qua = []
+        for (ma_tq, ngay), nk in self._nhat_ky.items():
+            if nk.get("da_hoan_thanh") and tu_ngay <= ngay <= den_ngay:
+                ket_qua.append(
+                    {
+                        "ma_thoi_quen": ma_tq,
+                        "ngay_ghi_nhan": ngay,
+                        "da_hoan_thanh": True,
+                    }
+                )
+        ket_qua.sort(key=lambda x: (x["ngay_ghi_nhan"], x["ma_thoi_quen"]))
+        return ket_qua
 
 
 _kho_mac_dinh: Optional[KhoDuLieu] = None

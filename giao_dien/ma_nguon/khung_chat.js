@@ -1,6 +1,7 @@
 /* Quản lý hiển thị khung chat & gửi tin nhắn tới trợ lý Vợ yêu */
 
 import { guiTinNhanTroChuyen, layLichSuTinNhan } from "./giao_tiep_api.js";
+import { khoiTaoGiongNoi } from "./giong_noi.js";
 
 function dinhDangGioVN(isoString) {
   if (!isoString) return "";
@@ -58,7 +59,16 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
   const formEl = document.getElementById("bieu-mau-chat");
   const inputEl = document.getElementById("o-nhap-tin-nhan");
   const nutGuiEl = document.getElementById("nut-gui-tin-nhan");
+  const nutMicroEl = document.getElementById("nut-micro");
+  const trangThaiGhiAmEl = document.getElementById("trang-thai-ghi-am");
   const cacNutGoiY = document.querySelectorAll(".nut-goi-y");
+
+  khoiTaoGiongNoi({
+    inputEl,
+    nutMicroEl,
+    trangThaiEl: trangThaiGhiAmEl,
+    khiCoLoi,
+  });
 
   function cuonXuongCuoi() {
     danhSachEl.scrollTop = danhSachEl.scrollHeight;
