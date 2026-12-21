@@ -469,8 +469,13 @@ class KhoPostgres(KhoDuLieu):
     ten_che_do = "supabase_postgres"
 
     def __init__(self, database_url: str) -> None:
+        la_vercel = lay_cai_dat().la_vercel
+        # Trên Vercel Serverless, ưu tiên Transaction Pooler (cổng 6543) của Supabase
+        # để tránh giới hạn max 15 kết nối của Session Pooler (cổng 5432).
+        if la_vercel and "pooler.supabase.com:5432/" in database_url:
+            database_url = database_url.replace("pooler.supabase.com:5432/", "pooler.supabase.com:6543/", 1)
         self._database_url = database_url
-        self._giu_ket_noi_pool = not lay_cai_dat().la_vercel
+        self._giu_ket_noi_pool = not la_vercel
         self._pool: LifoQueue[Any] = LifoQueue(maxsize=3 if self._giu_ket_noi_pool else 0)
 
     def _ket_noi(self):
