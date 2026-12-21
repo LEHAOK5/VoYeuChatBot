@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from datetime import date, datetime, time
 from queue import Empty, Full, LifoQueue
+import time as _time
 from typing import Any, Callable, Optional
 
 import psycopg2
@@ -469,14 +470,29 @@ class KhoPostgres(KhoDuLieu):
 
     def __init__(self, database_url: str) -> None:
         self._database_url = database_url
-        self._pool: LifoQueue[Any] = LifoQueue(maxsize=3)
+        self._giu_ket_noi_pool = not lay_cai_dat().la_vercel
+        self._pool: LifoQueue[Any] = LifoQueue(maxsize=3 if self._giu_ket_noi_pool else 0)
 
     def _ket_noi(self):
         tham_so: dict[str, Any] = {"connect_timeout": 10}
         la_cuc_bo = "localhost" in self._database_url or "127.0.0.1" in self._database_url
         if "sslmode=" not in self._database_url and not la_cuc_bo:
             tham_so["sslmode"] = "require"
-        return psycopg2.connect(self._database_url, **tham_so)
+        loi_cuoi: Optional[Exception] = None
+        for lan in range(4):
+            try:
+                return psycopg2.connect(self._database_url, **tham_so)
+            except psycopg2.OperationalError as exc:
+                loi_cuoi = exc
+                thong_diep = str(exc)
+                if (
+                    "EMAXCONNSESSION" in thong_diep or "max clients" in thong_diep
+                ) and lan < 3:
+                    _time.sleep(0.15 * (lan + 1))
+                    continue
+                raise
+        assert loi_cuoi is not None
+        raise loi_cuoi
 
     @staticmethod
     def _dong_an_toan(conn: Any) -> None:
@@ -496,7 +512,7 @@ class KhoPostgres(KhoDuLieu):
             self._dong_an_toan(conn)
 
     def _tra_ket_noi(self, conn: Any) -> None:
-        if getattr(conn, "closed", 1) != 0:
+        if not self._giu_ket_noi_pool or getattr(conn, "closed", 1) != 0:
             self._dong_an_toan(conn)
             return
         try:
