@@ -92,7 +92,9 @@ html.dark .bg-white\/80 {
   color: #F1F5F9;
 }
 
-html.dark .bg-slate-50 {
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80 {
   background-color: #0F172A !important;
   color: #F1F5F9;
 }
@@ -160,6 +162,11 @@ html.dark .text-slate-400 {
 html.dark .text-chu_dao-700,
 html.dark .text-chu_dao-600 {
   color: #93A5FF !important;
+}
+
+html.dark .text-emerald-600,
+html.dark .text-emerald-700 {
+  color: #34D399 !important;
 }
 
 html.dark .text-amber-800 {
