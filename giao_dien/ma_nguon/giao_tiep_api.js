@@ -220,3 +220,45 @@ export function kiemTraSapMuaChuDong() {
     method: "POST",
   });
 }
+
+export function layDanhSachChiTieu({ ngay, thang, danhMuc, gioiHan = 50 } = {}) {
+  const thamSo = new URLSearchParams();
+  if (ngay) thamSo.set("ngay", ngay);
+  if (thang) thamSo.set("thang", thang);
+  if (danhMuc) thamSo.set("danh_muc", danhMuc);
+  if (gioiHan) thamSo.set("gioi_han", String(gioiHan));
+  const chuoi = thamSo.toString();
+  return goiApi(`/api/chi-tieu${chuoi ? `?${chuoi}` : ""}`);
+}
+
+export function taoChiTieu(duLieu) {
+  return goiApi("/api/chi-tieu", {
+    method: "POST",
+    body: JSON.stringify(duLieu),
+  });
+}
+
+export function capNhatChiTieu(ma, duLieu) {
+  return goiApi(`/api/chi-tieu/${ma}`, {
+    method: "PATCH",
+    body: JSON.stringify(duLieu),
+  });
+}
+
+export function xoaChiTieu(ma) {
+  return goiApi(`/api/chi-tieu/${ma}`, {
+    method: "DELETE",
+  });
+}
+
+export function layThongKeChiTieu(thang = null) {
+  const query = thang ? `?thang=${encodeURIComponent(thang)}` : "";
+  return goiApi(`/api/chi-tieu/thong-ke${query}`);
+}
+
+export function capNhatNganSachChiTieu(duLieu) {
+  return goiApi("/api/chi-tieu/ngan-sach", {
+    method: "PUT",
+    body: JSON.stringify(duLieu),
+  });
+}

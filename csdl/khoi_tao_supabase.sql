@@ -100,6 +100,30 @@ create table if not exists public.cai_dat_nguoi_dung (
 alter table public.cai_dat_nguoi_dung
     add column if not exists lan_quet_cron_gan_nhat timestamptz;
 
+create table if not exists public.chi_tieu (
+    ma bigserial primary key,
+    so_tien bigint not null check (so_tien > 0),
+    danh_muc text not null check (
+        danh_muc in ('an_uong', 'di_chuyen', 'nha_cua', 'mua_sam', 'hoc_tap', 'giai_tri', 'khac')
+    ),
+    mo_ta text not null,
+    ngay_chi date not null default current_date,
+    thoi_gian_tao timestamptz not null default now()
+);
+
+create index if not exists idx_chi_tieu_ngay_ma
+    on public.chi_tieu (ngay_chi desc, ma desc);
+
+create index if not exists idx_chi_tieu_danh_muc_ngay
+    on public.chi_tieu (danh_muc, ngay_chi);
+
+create table if not exists public.ngan_sach_chi_tieu (
+    ma bigserial primary key,
+    thang_nam text not null unique,
+    han_muc_thang bigint not null default 3000000 check (han_muc_thang > 0),
+    thoi_gian_cap_nhat timestamptz not null default now()
+);
+
 -- Bật RLS để khóa truy cập công khai từ anon key phía trình duyệt;
 -- Kết nối Backend (Service Role / chủ bảng postgres) vẫn đọc ghi bình thường.
 alter table public.tin_nhan enable row level security;
@@ -109,3 +133,5 @@ alter table public.nhat_ky_thoi_quen enable row level security;
 alter table public.thiet_bi_thong_bao enable row level security;
 alter table public.ke_hoach enable row level security;
 alter table public.cai_dat_nguoi_dung enable row level security;
+alter table public.chi_tieu enable row level security;
+alter table public.ngan_sach_chi_tieu enable row level security;

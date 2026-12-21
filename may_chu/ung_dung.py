@@ -13,6 +13,7 @@ from may_chu.cau_hinh import (
 )
 from may_chu.ket_noi_csdl import KhoDuLieu, lay_kho_du_lieu
 from may_chu.tuyen_duong import (
+    chi_tieu,
     ke_hoach,
     lich_tu_dong,
     nhac_nho,
@@ -34,6 +35,7 @@ app.include_router(tro_chuyen.router)
 app.include_router(nhac_nho.router)
 app.include_router(thoi_quen.router)
 app.include_router(ke_hoach.router)
+app.include_router(chi_tieu.router)
 app.include_router(thoi_tiet.router)
 app.include_router(thong_bao.router)
 app.include_router(lich_tu_dong.router)

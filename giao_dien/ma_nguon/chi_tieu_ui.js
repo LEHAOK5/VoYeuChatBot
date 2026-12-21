@@ -1,0 +1,468 @@
+/* Sub-tab Thống kê Chi tiêu & Ngân sách tháng (Chart.js + Light/Dark Mode) */
+
+import {
+  capNhatChiTieu,
+  capNhatNganSachChiTieu,
+  layThongKeChiTieu,
+  taoChiTieu,
+  xoaChiTieu,
+} from "./giao_tiep_api.js";
+
+export const NHAN_DANH_MUC = {
+  an_uong: { ten: "Ăn uống", bieuTuong: "🍽️", mau: "#1A1AFF" },
+  di_chuyen: { ten: "Di chuyển", bieuTuong: "🛵", mau: "#0EA5E9" },
+  nha_cua: { ten: "Nhà cửa & Hóa đơn", bieuTuong: "🏠", mau: "#F59E0B" },
+  mua_sam: { ten: "Mua sắm", bieuTuong: "🛍️", mau: "#EC4899" },
+  hoc_tap: { ten: "Học tập", bieuTuong: "📚", mau: "#8B5CF6" },
+  giai_tri: { ten: "Giải trí", bieuTuong: "🎬", mau: "#10B981" },
+  khac: { ten: "Khác", bieuTuong: "🧾", mau: "#64748B" },
+};
+
+export function dinhDangTienVND(soTien) {
+  const giaTri = Number(soTien || 0);
+  return `${giaTri.toLocaleString("vi-VN")}đ`;
+}
+
+export function dinhDangNgayChiVN(ngayIso) {
+  if (!ngayIso) return "";
+  const homNay = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  const homQua = new Date(Date.now() - 17 * 3600 * 1000).toISOString().slice(0, 10);
+  if (ngayIso === homNay) return "Hôm nay";
+  if (ngayIso === homQua) return "Hôm qua";
+  const [nam, thang, ngay] = String(ngayIso).split("-");
+  if (!nam || !thang || !ngay) return ngayIso;
+  return `${ngay}/${thang}`;
+}
+
+function layMauGiaoDien() {
+  const laToi = document.documentElement.classList.contains("dark");
+  return {
+    chuNhan: laToi ? "#CBD5E1" : "#475569",
+    vienLat: laToi ? "#1E293B" : "#FFFFFF",
+  };
+}
+
+export function khoiTaoChiTieuUI({ khiCoLoi } = {}) {
+  const khungThang = document.getElementById("ct-thang-hien-tai");
+  const badgeTyLe = document.getElementById("ct-ty-le-badge");
+  const nhanTongThang = document.getElementById("ct-tong-thang");
+  const nhanHanMuc = document.getElementById("ct-han-muc");
+  const thanhTienDo = document.getElementById("ct-thanh-tien-do");
+  const nhanHomNay = document.getElementById("ct-hom-nay");
+  const nhanConLai = document.getElementById("ct-con-lai");
+
+  const nutSuaHanMuc = document.getElementById("ct-nut-sua-han-muc");
+  const formHanMuc = document.getElementById("ct-form-han-muc");
+  const inputHanMuc = document.getElementById("ct-nhap-han-muc");
+  const nutHuyHanMuc = document.getElementById("ct-huy-han-muc");
+
+  const canvasBieuDo = document.getElementById("bieu-do-chi-tieu");
+  const khungTrongDanhMuc = document.getElementById("ct-danh-muc-trong");
+  const danhSachDanhMuc = document.getElementById("ct-danh-sach-danh-muc");
+
+  const nutGhiNhanh = document.getElementById("ct-nut-ghi-nhanh");
+  const formGhiNhanh = document.getElementById("ct-form-ghi-nhanh");
+  const nutHuyGhiNhanh = document.getElementById("ct-huy-ghi-nhanh");
+  const inputSoTien = document.getElementById("ct-nhap-so-tien");
+  const selectDanhMuc = document.getElementById("ct-chon-danh-muc");
+  const inputMoTa = document.getElementById("ct-nhap-mo-ta");
+  const inputNgayChi = document.getElementById("ct-nhap-ngay");
+  const danhSachGiaoDich = document.getElementById("ct-danh-sach-giao-dich");
+
+  let bieuDoChiTieu = null;
+  let duLieuGanNhat = null;
+
+  function homNayVN() {
+    return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  if (inputNgayChi && !inputNgayChi.value) {
+    inputNgayChi.value = homNayVN();
+  }
+
+  function veBieuDoDanhMuc(theoDanhMuc) {
+    if (!canvasBieuDo || !window.Chart) return;
+    if (bieuDoChiTieu) {
+      bieuDoChiTieu.destroy();
+      bieuDoChiTieu = null;
+    }
+    if (!theoDanhMuc || theoDanhMuc.length === 0) return;
+
+    const mauUI = layMauGiaoDien();
+    bieuDoChiTieu = new window.Chart(canvasBieuDo, {
+      type: "doughnut",
+      data: {
+        labels: theoDanhMuc.map((m) => m.ten_hien_thi),
+        datasets: [
+          {
+            data: theoDanhMuc.map((m) => m.tong_tien),
+            backgroundColor: theoDanhMuc.map(
+              (m) => (NHAN_DANH_MUC[m.danh_muc] || NHAN_DANH_MUC.khac).mau
+            ),
+            borderColor: mauUI.vienLat,
+            borderWidth: 2,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "62%",
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: {
+              boxWidth: 10,
+              padding: 10,
+              color: mauUI.chuNhan,
+              font: { size: 11 },
+            },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.label}: ${dinhDangTienVND(ctx.raw)}`,
+            },
+          },
+        },
+      },
+    });
+  }
+
+  function veDanhSachDanhMuc(theoDanhMuc) {
+    if (!danhSachDanhMuc || !khungTrongDanhMuc) return;
+    danhSachDanhMuc.innerHTML = "";
+    if (!theoDanhMuc || theoDanhMuc.length === 0) {
+      khungTrongDanhMuc.classList.remove("hidden");
+      if (canvasBieuDo && canvasBieuDo.parentElement) {
+        canvasBieuDo.parentElement.classList.add("hidden");
+      }
+      return;
+    }
+    khungTrongDanhMuc.classList.add("hidden");
+    if (canvasBieuDo && canvasBieuDo.parentElement) {
+      canvasBieuDo.parentElement.classList.remove("hidden");
+    }
+
+    theoDanhMuc.forEach((muc) => {
+      const info = NHAN_DANH_MUC[muc.danh_muc] || NHAN_DANH_MUC.khac;
+      const dong = document.createElement("div");
+      dong.className = "space-y-1";
+
+      const hangTren = document.createElement("div");
+      hangTren.className = "flex items-center justify-between text-xs";
+      const ten = document.createElement("span");
+      ten.className = "font-medium text-slate-700";
+      ten.textContent = `${info.bieuTuong} ${muc.ten_hien_thi} (${muc.ty_le_phan_tram}%)`;
+      const tien = document.createElement("span");
+      tien.className = "font-semibold text-slate-800";
+      tien.textContent = dinhDangTienVND(muc.tong_tien);
+      hangTren.append(ten, tien);
+
+      const thanhNgoai = document.createElement("div");
+      thanhNgoai.className = "h-1.5 w-full overflow-hidden rounded-full bg-slate-100";
+      const thanhTrong = document.createElement("div");
+      thanhTrong.className = "h-full rounded-full transition-all";
+      thanhTrong.style.width = `${Math.min(100, Math.max(4, muc.ty_le_phan_tram))}%`;
+      thanhTrong.style.backgroundColor = info.mau;
+      thanhNgoai.appendChild(thanhTrong);
+
+      dong.append(hangTren, thanhNgoai);
+      danhSachDanhMuc.appendChild(dong);
+    });
+  }
+
+  function veDanhSachGiaoDich(giaoDich) {
+    if (!danhSachGiaoDich) return;
+    danhSachGiaoDich.innerHTML = "";
+
+    if (!giaoDich || giaoDich.length === 0) {
+      const trong = document.createElement("div");
+      trong.className =
+        "rounded-2xl border border-dashed border-chu_dao-200 bg-white/80 p-5 text-center text-xs text-slate-500";
+      trong.textContent =
+        "Tháng này chưa có giao dịch nào. Hãy nhắn cho Vợ yêu hoặc bấm + Ghi nhanh nhé!";
+      danhSachGiaoDich.appendChild(trong);
+      return;
+    }
+
+    giaoDich.forEach((item) => {
+      const info = NHAN_DANH_MUC[item.danh_muc] || NHAN_DANH_MUC.khac;
+      const the = document.createElement("div");
+      the.className =
+        "rounded-2xl border border-chu_dao-100 bg-white p-3 shadow-sm transition";
+
+      const hangChinh = document.createElement("div");
+      hangChinh.className = "flex items-start justify-between gap-2";
+
+      const benTrai = document.createElement("div");
+      benTrai.className = "min-w-0 flex-1";
+      const tieuDe = document.createElement("p");
+      tieuDe.className = "truncate text-xs font-semibold text-slate-800";
+      tieuDe.textContent = `${info.bieuTuong} ${item.mo_ta}`;
+      const phu = document.createElement("p");
+      phu.className = "mt-0.5 text-[11px] text-slate-500";
+      phu.textContent = `${info.ten} • ${dinhDangNgayChiVN(item.ngay_chi)}`;
+      benTrai.append(tieuDe, phu);
+
+      const benPhai = document.createElement("div");
+      benPhai.className = "shrink-0 text-right";
+      const soTien = document.createElement("p");
+      soTien.className = "text-xs font-bold text-chu_dao-600";
+      soTien.textContent = dinhDangTienVND(item.so_tien);
+      benPhai.appendChild(soTien);
+
+      hangChinh.append(benTrai, benPhai);
+
+      const hangNut = document.createElement("div");
+      hangNut.className = "mt-2 flex items-center justify-end gap-1.5";
+      const nutSua = document.createElement("button");
+      nutSua.type = "button";
+      nutSua.className =
+        "rounded-lg border border-chu_dao-200 bg-white px-2 py-0.5 text-[11px] font-medium text-chu_dao-700 hover:bg-chu_dao-50";
+      nutSua.textContent = "Sửa";
+
+      const nutXoa = document.createElement("button");
+      nutXoa.type = "button";
+      nutXoa.className =
+        "rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-100";
+      nutXoa.textContent = "Xóa";
+
+      const formSua = document.createElement("form");
+      formSua.className =
+        "mt-2 hidden space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2";
+
+      const suaMoTa = document.createElement("input");
+      suaMoTa.type = "text";
+      suaMoTa.required = true;
+      suaMoTa.value = item.mo_ta;
+      suaMoTa.className =
+        "w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 outline-none";
+
+      const hangSoNgay = document.createElement("div");
+      hangSoNgay.className = "grid grid-cols-2 gap-1.5";
+      const suaTien = document.createElement("input");
+      suaTien.type = "number";
+      suaTien.min = "1000";
+      suaTien.step = "1000";
+      suaTien.required = true;
+      suaTien.value = String(item.so_tien);
+      suaTien.className =
+        "w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 outline-none";
+
+      const suaDm = document.createElement("select");
+      suaDm.className =
+        "w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 outline-none";
+      Object.entries(NHAN_DANH_MUC).forEach(([maDm, thongTin]) => {
+        const opt = document.createElement("option");
+        opt.value = maDm;
+        opt.textContent = thongTin.ten;
+        if (maDm === item.danh_muc) opt.selected = true;
+        suaDm.appendChild(opt);
+      });
+      hangSoNgay.append(suaTien, suaDm);
+
+      const hangLuuSua = document.createElement("div");
+      hangLuuSua.className = "flex items-center justify-end gap-1.5";
+      const nutLuu = document.createElement("button");
+      nutLuu.type = "submit";
+      nutLuu.className =
+        "rounded-lg bg-chu_dao-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-chu_dao-700";
+      nutLuu.textContent = "Lưu";
+      const nutDong = document.createElement("button");
+      nutDong.type = "button";
+      nutDong.className =
+        "rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600";
+      nutDong.textContent = "Đóng";
+      nutDong.addEventListener("click", () => formSua.classList.add("hidden"));
+      hangLuuSua.append(nutLuu, nutDong);
+
+      formSua.append(suaMoTa, hangSoNgay, hangLuuSua);
+
+      nutSua.addEventListener("click", () => {
+        formSua.classList.toggle("hidden");
+      });
+
+      formSua.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        nutLuu.disabled = true;
+        try {
+          await capNhatChiTieu(item.ma, {
+            mo_ta: suaMoTa.value.trim(),
+            so_tien: Number(suaTien.value),
+            danh_muc: suaDm.value,
+          });
+          await taiChiTieu();
+        } catch (loi) {
+          if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+        } finally {
+          nutLuu.disabled = false;
+        }
+      });
+
+      nutXoa.addEventListener("click", async () => {
+        nutXoa.disabled = true;
+        try {
+          await xoaChiTieu(item.ma);
+          await taiChiTieu();
+        } catch (loi) {
+          nutXoa.disabled = false;
+          if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+        }
+      });
+
+      hangNut.append(nutSua, nutXoa);
+      the.append(hangChinh, hangNut, formSua);
+      danhSachGiaoDich.appendChild(the);
+    });
+  }
+
+  function veTongQuan(duLieu) {
+    duLieuGanNhat = duLieu;
+    const tyLe = Number(duLieu.ty_le_phan_tram || 0);
+
+    if (khungThang) khungThang.textContent = `Tháng ${duLieu.thang_nam}`;
+    if (nhanTongThang) nhanTongThang.textContent = dinhDangTienVND(duLieu.tong_thang_nay);
+    if (nhanHanMuc) nhanHanMuc.textContent = `/ ${dinhDangTienVND(duLieu.han_muc_thang)}`;
+    if (nhanHomNay) nhanHomNay.textContent = dinhDangTienVND(duLieu.tong_hom_nay);
+    if (nhanConLai) {
+      const conLai = Number(duLieu.con_lai || 0);
+      nhanConLai.textContent =
+        conLai >= 0
+          ? dinhDangTienVND(conLai)
+          : `Vượt ${dinhDangTienVND(Math.abs(conLai))}`;
+      nhanConLai.className = `mt-0.5 text-sm font-bold ${
+        conLai >= 0 ? "text-emerald-600" : "text-rose-600"
+      }`;
+    }
+
+    let mauThanh = "bg-emerald-500";
+    let mauBadge = "bg-emerald-50 text-emerald-700";
+    if (tyLe >= 100) {
+      mauThanh = "bg-rose-500";
+      mauBadge = "bg-rose-50 text-rose-700";
+    } else if (tyLe >= 80) {
+      mauThanh = "bg-amber-500";
+      mauBadge = "bg-amber-50 text-amber-700";
+    }
+
+    if (badgeTyLe) {
+      badgeTyLe.textContent = `${tyLe}%`;
+      badgeTyLe.className = `rounded-full px-2 py-0.5 text-[11px] font-bold ${mauBadge}`;
+    }
+    if (thanhTienDo) {
+      thanhTienDo.style.width = `${Math.min(100, Math.max(0, tyLe))}%`;
+      thanhTienDo.className = `h-full rounded-full transition-all duration-300 ${mauThanh}`;
+    }
+    if (inputHanMuc && !formHanMuc?.classList.contains("flex")) {
+      inputHanMuc.value = String(duLieu.han_muc_thang);
+    }
+
+    veBieuDoDanhMuc(duLieu.theo_danh_muc || []);
+    veDanhSachDanhMuc(duLieu.theo_danh_muc || []);
+    veDanhSachGiaoDich(duLieu.giao_dich_gan_day || []);
+  }
+
+  async function taiChiTieu() {
+    try {
+      const duLieu = await layThongKeChiTieu();
+      veTongQuan(duLieu);
+    } catch (loi) {
+      if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+    }
+  }
+
+  if (nutSuaHanMuc && formHanMuc) {
+    nutSuaHanMuc.addEventListener("click", () => {
+      if (duLieuGanNhat && inputHanMuc) {
+        inputHanMuc.value = String(duLieuGanNhat.han_muc_thang);
+      }
+      formHanMuc.classList.toggle("hidden");
+      formHanMuc.classList.toggle("flex");
+    });
+  }
+
+  if (nutHuyHanMuc && formHanMuc) {
+    nutHuyHanMuc.addEventListener("click", () => {
+      formHanMuc.classList.add("hidden");
+      formHanMuc.classList.remove("flex");
+    });
+  }
+
+  if (formHanMuc) {
+    formHanMuc.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const hanMuc = Number(inputHanMuc?.value || 0);
+      if (hanMuc <= 0) return;
+      try {
+        await capNhatNganSachChiTieu({
+          thang_nam: duLieuGanNhat?.thang_nam || null,
+          han_muc_thang: hanMuc,
+        });
+        formHanMuc.classList.add("hidden");
+        formHanMuc.classList.remove("flex");
+        await taiChiTieu();
+      } catch (loi) {
+        if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+      }
+    });
+  }
+
+  if (nutGhiNhanh && formGhiNhanh) {
+    nutGhiNhanh.addEventListener("click", () => {
+      if (inputNgayChi && !inputNgayChi.value) {
+        inputNgayChi.value = homNayVN();
+      }
+      formGhiNhanh.classList.toggle("hidden");
+    });
+  }
+
+  if (nutHuyGhiNhanh && formGhiNhanh) {
+    nutHuyGhiNhanh.addEventListener("click", () => {
+      formGhiNhanh.classList.add("hidden");
+    });
+  }
+
+  if (formGhiNhanh) {
+    formGhiNhanh.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const soTien = Number(inputSoTien?.value || 0);
+      const moTa = (inputMoTa?.value || "").trim();
+      const danhMuc = selectDanhMuc?.value || "khac";
+      const ngayChi = inputNgayChi?.value || homNayVN();
+      if (soTien <= 0 || !moTa) return;
+      const nutSubmit = formGhiNhanh.querySelector('button[type="submit"]');
+      if (nutSubmit) nutSubmit.disabled = true;
+      try {
+        await taoChiTieu({
+          so_tien: soTien,
+          danh_muc: danhMuc,
+          mo_ta: moTa,
+          ngay_chi: ngayChi,
+        });
+        if (inputSoTien) inputSoTien.value = "";
+        if (inputMoTa) inputMoTa.value = "";
+        formGhiNhanh.classList.add("hidden");
+        await taiChiTieu();
+      } catch (loi) {
+        if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+      } finally {
+        if (nutSubmit) nutSubmit.disabled = false;
+      }
+    });
+  }
+
+  window.addEventListener("vo-yeu-doi-giao-dien", () => {
+    if (duLieuGanNhat) {
+      veBieuDoDanhMuc(duLieuGanNhat.theo_danh_muc || []);
+    }
+  });
+
+  return {
+    taiChiTieu,
+    veLaiBieuDo: () => {
+      if (duLieuGanNhat) {
+        veBieuDoDanhMuc(duLieuGanNhat.theo_danh_muc || []);
+      }
+    },
+  };
+}

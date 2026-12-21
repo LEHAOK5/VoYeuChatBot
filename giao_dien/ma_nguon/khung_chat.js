@@ -1,12 +1,15 @@
 /* Quản lý khung chat, gửi ảnh Vision & hiển thị Action Cards (Sửa giờ / Hủy) */
 
 import {
+  capNhatChiTieu,
   capNhatKeHoach,
   capNhatNhacNho,
   guiTinNhanTroChuyen,
   layLichSuTinNhan,
+  xoaChiTieu,
   xoaNhacNho,
 } from "./giao_tiep_api.js";
+import { NHAN_DANH_MUC, dinhDangNgayChiVN, dinhDangTienVND } from "./chi_tieu_ui.js";
 import { khoiTaoGiongNoi } from "./giong_noi.js";
 import { nenHinhAnhChoChat } from "./hinh_anh.js";
 
@@ -466,7 +469,166 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
       the.appendChild(nhan);
       return the;
     }
+    if (muc.loai === "chi_tieu") {
+      return taoTheChiTieu(muc);
+    }
     return null;
+  }
+
+  function taoTheChiTieu(muc) {
+    let soTienHienTai = Number(muc.so_tien || 0);
+    let danhMucHienTai = muc.danh_muc || "khac";
+    let moTaHienTai = muc.mo_ta || "";
+    const ngayChiHienTai = muc.ngay_chi || "";
+
+    const the = document.createElement("div");
+    the.className =
+      "mt-2 rounded-xl border border-chu_dao-200 bg-chu_dao-50/70 px-2.5 py-2 text-xs";
+
+    const hangTren = document.createElement("div");
+    hangTren.className = "flex items-start justify-between gap-2";
+
+    const benTrai = document.createElement("div");
+    benTrai.className = "min-w-0 flex-1";
+    const tieuDe = document.createElement("p");
+    tieuDe.className = "font-semibold text-slate-800";
+    const phu = document.createElement("p");
+    phu.className = "mt-0.5 text-[11px] text-slate-500";
+    benTrai.append(tieuDe, phu);
+
+    const soTienEl = document.createElement("span");
+    soTienEl.className = "shrink-0 font-bold text-chu_dao-600";
+    hangTren.append(benTrai, soTienEl);
+
+    function capNhatHienThiChiTieu() {
+      const info = NHAN_DANH_MUC[danhMucHienTai] || NHAN_DANH_MUC.khac;
+      tieuDe.textContent = `${info.bieuTuong} ${info.ten}: ${moTaHienTai}`;
+      phu.textContent = `Ngày chi: ${dinhDangNgayChiVN(ngayChiHienTai)}`;
+      soTienEl.textContent = dinhDangTienVND(soTienHienTai);
+    }
+    capNhatHienThiChiTieu();
+
+    the.appendChild(hangTren);
+    if (!muc.ma) return the;
+
+    const hangNut = document.createElement("div");
+    hangNut.className = "mt-2 flex items-center gap-1.5";
+
+    const nutSua = document.createElement("button");
+    nutSua.type = "button";
+    nutSua.className =
+      "rounded-lg border border-chu_dao-200 bg-white px-2 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100";
+    nutSua.textContent = "Sửa";
+
+    const nutXoa = document.createElement("button");
+    nutXoa.type = "button";
+    nutXoa.className =
+      "rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-600 transition hover:bg-rose-100";
+    nutXoa.textContent = "Xóa";
+
+    const formSua = document.createElement("form");
+    formSua.className =
+      "mt-2 hidden space-y-1.5 rounded-lg border border-slate-200 bg-white p-2";
+
+    const inputMoTa = document.createElement("input");
+    inputMoTa.type = "text";
+    inputMoTa.required = true;
+    inputMoTa.value = moTaHienTai;
+    inputMoTa.className =
+      "w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-800 outline-none";
+
+    const hangTienDm = document.createElement("div");
+    hangTienDm.className = "grid grid-cols-2 gap-1.5";
+    const inputTien = document.createElement("input");
+    inputTien.type = "number";
+    inputTien.min = "1000";
+    inputTien.step = "1000";
+    inputTien.required = true;
+    inputTien.value = String(soTienHienTai);
+    inputTien.className =
+      "w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-800 outline-none";
+
+    const selectDm = document.createElement("select");
+    selectDm.className =
+      "w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-800 outline-none";
+    Object.entries(NHAN_DANH_MUC).forEach(([maDm, info]) => {
+      const opt = document.createElement("option");
+      opt.value = maDm;
+      opt.textContent = info.ten;
+      if (maDm === danhMucHienTai) opt.selected = true;
+      selectDm.appendChild(opt);
+    });
+    hangTienDm.append(inputTien, selectDm);
+
+    const hangLuu = document.createElement("div");
+    hangLuu.className = "flex items-center gap-1.5";
+    const nutLuu = document.createElement("button");
+    nutLuu.type = "submit";
+    nutLuu.className =
+      "rounded-md bg-chu_dao-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-chu_dao-700";
+    nutLuu.textContent = "Lưu";
+    const nutDong = document.createElement("button");
+    nutDong.type = "button";
+    nutDong.className =
+      "rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600";
+    nutDong.textContent = "Đóng";
+    nutDong.addEventListener("click", () => formSua.classList.add("hidden"));
+    hangLuu.append(nutLuu, nutDong);
+
+    formSua.append(inputMoTa, hangTienDm, hangLuu);
+
+    nutSua.addEventListener("click", () => {
+      formSua.classList.toggle("hidden");
+    });
+
+    formSua.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      nutLuu.disabled = true;
+      try {
+        const kq = await capNhatChiTieu(muc.ma, {
+          mo_ta: inputMoTa.value.trim(),
+          so_tien: Number(inputTien.value),
+          danh_muc: selectDm.value,
+        });
+        soTienHienTai = Number(kq.so_tien);
+        danhMucHienTai = kq.danh_muc;
+        moTaHienTai = kq.mo_ta;
+        capNhatHienThiChiTieu();
+        formSua.classList.add("hidden");
+        if (typeof khiCoCapNhatDuLieu === "function") {
+          await khiCoCapNhatDuLieu();
+        }
+      } catch (loi) {
+        if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+      } finally {
+        nutLuu.disabled = false;
+      }
+    });
+
+    nutXoa.addEventListener("click", async () => {
+      nutXoa.disabled = true;
+      nutSua.disabled = true;
+      try {
+        await xoaChiTieu(muc.ma);
+      } catch (loi) {
+        if (!String(loi.message || "").includes("404") && !String(loi.message || "").includes("Không tìm thấy")) {
+          nutXoa.disabled = false;
+          nutSua.disabled = false;
+          if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+          return;
+        }
+      }
+      the.className =
+        "mt-2 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-400 line-through";
+      the.textContent = `🗑️ Đã xóa khoản chi: ${moTaHienTai} (${dinhDangTienVND(soTienHienTai)})`;
+      if (typeof khiCoCapNhatDuLieu === "function") {
+        await khiCoCapNhatDuLieu();
+      }
+    });
+
+    hangNut.append(nutSua, nutXoa);
+    the.append(hangNut, formSua);
+    return the;
   }
 
   function taoPhanTuTinNhan(tinNhan) {

@@ -3,7 +3,7 @@
 from datetime import date, datetime, time
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 VaiTroTinNhan = Literal["nguoi_dung", "tro_ly"]
 QuyTacLap = Literal["khong", "hang_ngay", "hang_tuan", "hang_thang"]
@@ -209,3 +209,134 @@ class ViTriPhanHoi(BaseModel):
     ten_vi_tri: str
     bat_nhac_thoi_tiet: bool
     thoi_gian_cap_nhat: datetime
+
+
+DanhMucChiTieu = Literal[
+    "an_uong",
+    "di_chuyen",
+    "nha_cua",
+    "mua_sam",
+    "hoc_tap",
+    "giai_tri",
+    "khac",
+]
+
+NHAN_DANH_MUC_CHI_TIEU: dict[str, str] = {
+    "an_uong": "Ăn uống",
+    "di_chuyen": "Di chuyển",
+    "nha_cua": "Nhà cửa & Hóa đơn",
+    "mua_sam": "Mua sắm",
+    "hoc_tap": "Học tập",
+    "giai_tri": "Giải trí",
+    "khac": "Khác",
+}
+
+_TU_DONG_NHAT_DANH_MUC: dict[str, DanhMucChiTieu] = {
+    "an uong": "an_uong",
+    "ăn uống": "an_uong",
+    "an_uong": "an_uong",
+    "di chuyen": "di_chuyen",
+    "di chuyển": "di_chuyen",
+    "di_chuyen": "di_chuyen",
+    "nha cua": "nha_cua",
+    "nhà cửa": "nha_cua",
+    "nha_cua": "nha_cua",
+    "hoa don": "nha_cua",
+    "mua sam": "mua_sam",
+    "mua sắm": "mua_sam",
+    "mua_sam": "mua_sam",
+    "hoc tap": "hoc_tap",
+    "học tập": "hoc_tap",
+    "hoc_tap": "hoc_tap",
+    "giai tri": "giai_tri",
+    "giải trí": "giai_tri",
+    "giai_tri": "giai_tri",
+    "khac": "khac",
+    "khác": "khac",
+}
+
+
+def chuan_hoa_danh_muc_chi_tieu(gia_tri: Optional[str]) -> DanhMucChiTieu:
+    """Chuẩn hóa mã danh mục chi tiêu về 1 trong 7 giá trị hợp lệ."""
+    if not gia_tri:
+        return "khac"
+    sach = " ".join(gia_tri.strip().casefold().split())
+    if sach in _TU_DONG_NHAT_DANH_MUC:
+        return _TU_DONG_NHAT_DANH_MUC[sach]
+    if any(k in sach for k in ("ăn", "uống", "cơm", "cafe", "trà", "phở", "bún", "nước")):
+        return "an_uong"
+    if any(k in sach for k in ("xăng", "xe", "grab", "be", "gửi xe", "bus", "taxi")):
+        return "di_chuyen"
+    if any(k in sach for k in ("trọ", "điện", "nước", "wifi", "nhà", "internet", "rác")):
+        return "nha_cua"
+    if any(k in sach for k in ("mua", "áo", "quần", "giày", "shopee", "siêu thị")):
+        return "mua_sam"
+    if any(k in sach for k in ("sách", "học", "khóa", "vở", "tài liệu", "in ấn")):
+        return "hoc_tap"
+    if any(k in sach for k in ("phim", "game", "nhạc", "chơi", "du lịch", "netflix")):
+        return "giai_tri"
+    return "khac"
+
+
+class TaoChiTieuYeuCau(BaseModel):
+    so_tien: int = Field(..., gt=0, le=1_000_000_000)
+    danh_muc: str = Field(default="khac", max_length=50)
+    mo_ta: str = Field(..., min_length=1, max_length=300)
+    ngay_chi: Optional[date] = None
+
+    @field_validator("danh_muc")
+    @classmethod
+    def chuan_hoa_danh_muc(cls, v: str) -> str:
+        return chuan_hoa_danh_muc_chi_tieu(v)
+
+
+class CapNhatChiTieuYeuCau(BaseModel):
+    so_tien: Optional[int] = Field(default=None, gt=0, le=1_000_000_000)
+    danh_muc: Optional[str] = Field(default=None, max_length=50)
+    mo_ta: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    ngay_chi: Optional[date] = None
+
+    @field_validator("danh_muc")
+    @classmethod
+    def chuan_hoa_danh_muc(cls, v: Optional[str]) -> Optional[str]:
+        return chuan_hoa_danh_muc_chi_tieu(v) if v is not None else None
+
+
+class ChiTieuPhanHoi(BaseModel):
+    ma: int
+    so_tien: int
+    danh_muc: DanhMucChiTieu
+    mo_ta: str
+    ngay_chi: date
+    thoi_gian_tao: datetime
+
+
+class CapNhatNganSachYeuCau(BaseModel):
+    thang_nam: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}$")
+    han_muc_thang: int = Field(..., gt=0, le=10_000_000_000)
+
+
+class NganSachPhanHoi(BaseModel):
+    ma: int
+    thang_nam: str
+    han_muc_thang: int
+    thoi_gian_cap_nhat: datetime
+
+
+class ThongKeTheoDanhMucPhanHoi(BaseModel):
+    danh_muc: DanhMucChiTieu
+    ten_hien_thi: str
+    tong_tien: int
+    so_giao_dich: int
+    ty_le_phan_tram: float
+
+
+class ThongKeChiTieuPhanHoi(BaseModel):
+    thang_nam: str
+    tong_hom_nay: int
+    tong_thang_nay: int
+    han_muc_thang: int
+    con_lai: int
+    ty_le_phan_tram: float
+    theo_danh_muc: list[ThongKeTheoDanhMucPhanHoi]
+    giao_dich_gan_day: list[ChiTieuPhanHoi]

@@ -185,6 +185,7 @@ def thuc_hien_tong_ket_ngay(
         trang_thai="chua_xong",
     )
 
+    tk_chi_tieu = kho.thong_ke_chi_tieu_thang(ngay_hom_nay=hom_nay)
     du_lieu_ngay = {
         "ngay": hom_nay.strftime("%d/%m/%Y"),
         "thoi_quen_hoan_thanh": thoi_quen_hoan_thanh,
@@ -197,6 +198,10 @@ def thuc_hien_tong_ket_ngay(
         ],
         "ke_hoach_tuan_chua_xong": [kh["tieu_de"] for kh in ds_kh_tuan],
         "ke_hoach_thang_chua_xong": [kh["tieu_de"] for kh in ds_kh_thang],
+        "chi_tieu_hom_nay": tk_chi_tieu["tong_hom_nay"],
+        "chi_tieu_thang_nay": tk_chi_tieu["tong_thang_nay"],
+        "han_muc_thang": tk_chi_tieu["han_muc_thang"],
+        "ty_le_ngan_sach": tk_chi_tieu["ty_le_phan_tram"],
     }
 
     noi_dung_tong_ket = tao_tong_ket_cuoi_ngay_ai(

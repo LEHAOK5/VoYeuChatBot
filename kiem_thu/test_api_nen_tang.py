@@ -1456,3 +1456,119 @@ def test_nhip_tim_cron_va_nhac_tre_gio_goc(
     assert "script.google.com" in index_html
     assert (THU_MUC_GOC / "cong_cu" / "google_apps_script_cron.gs").exists()
     cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_chi_tieu_crud_va_ngan_sach(client: TestClient):
+    hom_nay = cau_hinh.ngay_hom_nay_vn()
+    thang_hien_tai = hom_nay.strftime("%Y-%m")
+
+    # 1. Tạo 2 khoản chi mới (201 Created)
+    res1 = client.post(
+        "/api/chi-tieu",
+        json={
+            "so_tien": 35000,
+            "danh_muc": "an_uong",
+            "mo_ta": "Cơm sườn trưa",
+            "ngay_chi": hom_nay.isoformat(),
+        },
+    )
+    assert res1.status_code == 201
+    khoan1 = res1.json()
+    assert khoan1["so_tien"] == 35000
+    assert khoan1["danh_muc"] == "an_uong"
+
+    res2 = client.post(
+        "/api/chi-tieu",
+        json={
+            "so_tien": 50000,
+            "danh_muc": "di_chuyen",
+            "mo_ta": "Đổ xăng",
+        },
+    )
+    assert res2.status_code == 201
+    khoan2 = res2.json()
+    assert khoan2["ngay_chi"] == hom_nay.isoformat()
+
+    # 2. Liệt kê có lọc theo ngày & danh mục
+    ds_all = client.get(f"/api/chi-tieu?thang={thang_hien_tai}")
+    assert ds_all.status_code == 200
+    assert len(ds_all.json()) == 2
+
+    ds_an = client.get(f"/api/chi-tieu?ngay={hom_nay.isoformat()}&danh_muc=an_uong")
+    assert ds_an.status_code == 200
+    assert len(ds_an.json()) == 1
+    assert ds_an.json()[0]["mo_ta"] == "Cơm sườn trưa"
+
+    # 3. Sửa khoản chi
+    res_sua = client.patch(
+        f"/api/chi-tieu/{khoan1['ma']}",
+        json={"so_tien": 45000, "mo_ta": "Cơm sườn bì chả"},
+    )
+    assert res_sua.status_code == 200
+    assert res_sua.json()["so_tien"] == 45000
+    assert res_sua.json()["mo_ta"] == "Cơm sườn bì chả"
+
+    # 4. Cập nhật ngân sách tháng
+    res_ns = client.put(
+        "/api/chi-tieu/ngan-sach",
+        json={"thang_nam": thang_hien_tai, "han_muc_thang": 100000},
+    )
+    assert res_ns.status_code == 200
+    assert res_ns.json()["han_muc_thang"] == 100000
+
+    # 5. Kiểm tra thống kê
+    res_tk = client.get(f"/api/chi-tieu/thong-ke?thang={thang_hien_tai}")
+    assert res_tk.status_code == 200
+    tk = res_tk.json()
+    assert tk["tong_hom_nay"] == 95000
+    assert tk["tong_thang_nay"] == 95000
+    assert tk["han_muc_thang"] == 100000
+    assert tk["con_lai"] == 5000
+    assert tk["ty_le_phan_tram"] == 95.0
+    assert len(tk["theo_danh_muc"]) == 2
+    assert len(tk["giao_dich_gan_day"]) == 2
+
+    # 6. Xóa khoản chi
+    res_xoa = client.delete(f"/api/chi-tieu/{khoan2['ma']}")
+    assert res_xoa.status_code == 200
+    assert res_xoa.json()["da_xoa"] is True
+    assert client.delete(f"/api/chi-tieu/{khoan2['ma']}").status_code == 404
+
+
+def test_ai_tool_chi_tieu_va_tong_ket_toi(kho_tam: KhoTamCucBo, monkeypatch: pytest.MonkeyPatch):
+    co_thay_doi = [False]
+    hanh_dong: list[dict] = []
+    _, ban_do = xu_ly_ai._tao_bo_cong_cu(kho_tam, co_thay_doi, hanh_dong)
+
+    # Ghi 2 khoản trong 1 lần gọi (có chuỗi tiền tệ 35k và 2tr5)
+    kq_ghi = ban_do["ghi_nhan_chi_tieu"](
+        [
+            {"so_tien": "35k", "danh_muc": "an_uong", "mo_ta": "Cơm sườn"},
+            {"so_tien": "2tr5", "danh_muc": "nha_cua", "mo_ta": "Đóng tiền trọ"},
+        ]
+    )
+    assert kq_ghi["thanh_cong"] is True
+    assert kq_ghi["so_luong"] == 2
+    assert co_thay_doi[0] is True
+    assert len(hanh_dong) == 2
+    assert all(m["loai"] == "chi_tieu" for m in hanh_dong)
+    assert kq_ghi["tong_hom_nay"] == 2_535_000
+
+    # Xem thống kê
+    kq_xem = ban_do["xem_thong_ke_chi_tieu"](pham_vi="hom_nay")
+    assert kq_xem["thanh_cong"] is True
+    assert kq_xem["tong_hom_nay"] == 2_535_000
+
+    # Xóa khoản theo từ khóa
+    kq_xoa = ban_do["xoa_chi_tieu"](tu_khoa="Cơm sườn")
+    assert kq_xoa["thanh_cong"] is True
+    assert kq_xoa["so_tien"] == 35000
+
+    # Kiểm tra tổng kết cuối ngày 22:00 bao gồm chi tiêu
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    cau_hinh.lay_cai_dat.cache_clear()
+    cai_dat = cau_hinh.lay_cai_dat()
+    lap_lich.thuc_hien_tong_ket_ngay(kho_tam, cai_dat)
+    tin_nhan_cuoi = kho_tam.lay_tin_nhan()[-1]
+    assert "Chi tiêu hôm nay: 2,500,000đ" in tin_nhan_cuoi["noi_dung"]
+    cau_hinh.lay_cai_dat.cache_clear()

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-version" content="2026.12.18.7" />
+  <meta name="app-version" content="2026.12.22.1" />
   <meta name="theme-color" content="#1A1AFF" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -180,6 +180,13 @@
               class="nut-goi-y shrink-0 rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
             >
               Thêm kế hoạch hôm nay
+            </button>
+            <button
+              type="button"
+              data-goi-y="Hôm nay anh tiêu hết bao nhiêu rồi em?"
+              class="nut-goi-y shrink-0 rounded-full border border-chu_dao-200 bg-chu_dao-50/80 px-2.5 py-1 text-[11px] font-medium text-chu_dao-700 transition hover:bg-chu_dao-100"
+            >
+              Chi tiêu hôm nay
             </button>
           </div>
 
@@ -496,70 +503,243 @@
           <div id="danh-sach-ke-hoach" class="space-y-2.5 pb-4"></div>
         </section>
 
-        <!-- KHU VỰC 5: THỐNG KÊ THÓI QUEN (Chart.js) -->
+        <!-- KHU VỰC 5: THỐNG KÊ THÓI QUEN & CHI TIÊU (Chart.js) -->
         <section id="tab-thong-ke" class="tab-an-mobile lg-an-khung cuon-muot h-full min-h-0 flex-1 overflow-y-auto px-3.5 py-3.5 sm:px-4 sm:py-4">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-bold text-slate-800">Tiến độ thói quen</h2>
-              <p id="tk-khoang-ngay" class="text-[11px] text-slate-500"></p>
+          <div class="mb-4 flex items-center gap-1.5 rounded-2xl border border-chu_dao-100 bg-white p-1 shadow-sm">
+            <button
+              type="button"
+              data-muc-tk="thoi-quen"
+              class="nut-muc-tk flex-1 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white transition"
+            >
+              Thói quen
+            </button>
+            <button
+              type="button"
+              data-muc-tk="chi-tieu"
+              class="nut-muc-tk flex-1 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
+            >
+              Chi tiêu
+            </button>
+          </div>
+
+          <div id="tk-panel-thoi-quen">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold text-slate-800">Tiến độ thói quen</h2>
+                <p id="tk-khoang-ngay" class="text-[11px] text-slate-500"></p>
+              </div>
+              <div class="flex gap-1.5">
+                <button
+                  type="button"
+                  data-pham-vi="tuan"
+                  class="nut-pham-vi-tk rounded-lg bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  Tuần (7 ngày)
+                </button>
+                <button
+                  type="button"
+                  data-pham-vi="thang"
+                  class="nut-pham-vi-tk rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600"
+                >
+                  Tháng (30 ngày)
+                </button>
+              </div>
             </div>
-            <div class="flex gap-1.5">
-              <button
-                type="button"
-                data-pham-vi="tuan"
-                class="nut-pham-vi-tk rounded-lg bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                Tuần (7 ngày)
-              </button>
-              <button
-                type="button"
-                data-pham-vi="thang"
-                class="nut-pham-vi-tk rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600"
-              >
-                Tháng (30 ngày)
-              </button>
+
+            <div class="mb-4 grid grid-cols-3 gap-2">
+              <div class="rounded-2xl border border-chu_dao-100 bg-white p-3 text-center shadow-sm">
+                <p class="text-[11px] text-slate-500">Tỷ lệ TB</p>
+                <p id="tk-ty-le-tb" class="mt-0.5 text-base font-bold text-chu_dao-600">0%</p>
+              </div>
+              <div class="rounded-2xl border border-chu_dao-100 bg-white p-3 text-center shadow-sm">
+                <p class="text-[11px] text-slate-500">Lượt xong</p>
+                <p id="tk-luot-xong" class="mt-0.5 text-base font-bold text-slate-800">0</p>
+              </div>
+              <div class="rounded-2xl border border-chu_dao-100 bg-white p-3 text-center shadow-sm">
+                <p class="text-[11px] text-slate-500">Kỷ lục</p>
+                <p id="tk-ky-luc" class="mt-0.5 text-base font-bold text-emerald-600">0 ngày</p>
+              </div>
+            </div>
+
+            <div
+              id="tk-trang-thai-trong"
+              class="hidden rounded-2xl border border-dashed border-chu_dao-200 bg-white/80 p-6 text-center text-sm text-slate-500"
+            >
+              Chưa có thói quen nào để thống kê. Hãy thêm thói quen ở mục Thói quen nhé!
+            </div>
+
+            <div id="tk-khung-bieu-do" class="space-y-4 pb-4">
+              <div class="rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
+                <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Tỷ lệ hoàn thành theo ngày
+                </h3>
+                <div class="relative h-48 w-full">
+                  <canvas id="bieu-do-xu-huong"></canvas>
+                </div>
+              </div>
+
+              <div class="rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
+                <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Mức độ duy trì từng thói quen
+                </h3>
+                <div class="relative h-52 w-full">
+                  <canvas id="bieu-do-thoi-quen"></canvas>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div class="mb-4 grid grid-cols-3 gap-2">
-            <div class="rounded-2xl border border-chu_dao-100 bg-white p-3 text-center shadow-sm">
-              <p class="text-[11px] text-slate-500">Tỷ lệ TB</p>
-              <p id="tk-ty-le-tb" class="mt-0.5 text-base font-bold text-chu_dao-600">0%</p>
-            </div>
-            <div class="rounded-2xl border border-chu_dao-100 bg-white p-3 text-center shadow-sm">
-              <p class="text-[11px] text-slate-500">Lượt xong</p>
-              <p id="tk-luot-xong" class="mt-0.5 text-base font-bold text-slate-800">0</p>
-            </div>
-            <div class="rounded-2xl border border-chu_dao-100 bg-white p-3 text-center shadow-sm">
-              <p class="text-[11px] text-slate-500">Kỷ lục</p>
-              <p id="tk-ky-luc" class="mt-0.5 text-base font-bold text-emerald-600">0 ngày</p>
-            </div>
-          </div>
+          <div id="tk-panel-chi-tieu" class="hidden space-y-4 pb-4">
+            <div class="rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <p id="ct-thang-hien-tai" class="text-[11px] font-medium text-slate-500">Tháng hiện tại</p>
+                  <div class="mt-0.5 flex flex-wrap items-baseline gap-1">
+                    <span id="ct-tong-thang" class="text-lg font-bold text-slate-800">0đ</span>
+                    <span id="ct-han-muc" class="text-xs text-slate-500">/ 3.000.000đ</span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span id="ct-ty-le-badge" class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">0%</span>
+                  <button
+                    id="ct-nut-sua-han-muc"
+                    type="button"
+                    class="rounded-lg border border-chu_dao-200 bg-chu_dao-50 px-2 py-1 text-[11px] font-medium text-chu_dao-700 hover:bg-chu_dao-100"
+                  >
+                    Sửa hạn mức
+                  </button>
+                </div>
+              </div>
 
-          <div
-            id="tk-trang-thai-trong"
-            class="hidden rounded-2xl border border-dashed border-chu_dao-200 bg-white/80 p-6 text-center text-sm text-slate-500"
-          >
-            Chưa có thói quen nào để thống kê. Hãy thêm thói quen ở mục Thói quen nhé!
-          </div>
+              <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div id="ct-thanh-tien-do" class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+              </div>
 
-          <div id="tk-khung-bieu-do" class="space-y-4 pb-4">
+              <form id="ct-form-han-muc" class="mt-2.5 hidden items-center gap-1.5">
+                <input
+                  id="ct-nhap-han-muc"
+                  type="number"
+                  min="100000"
+                  step="100000"
+                  required
+                  placeholder="Hạn mức tháng (VNĐ)"
+                  class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-chu_dao-400"
+                />
+                <button
+                  type="submit"
+                  class="rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-chu_dao-700"
+                >
+                  Lưu
+                </button>
+                <button
+                  id="ct-huy-han-muc"
+                  type="button"
+                  class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600"
+                >
+                  Đóng
+                </button>
+              </form>
+
+              <div class="mt-3 grid grid-cols-2 gap-2">
+                <div class="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
+                  <p class="text-[11px] text-slate-500">Hôm nay</p>
+                  <p id="ct-hom-nay" class="mt-0.5 text-sm font-bold text-chu_dao-600">0đ</p>
+                </div>
+                <div class="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
+                  <p class="text-[11px] text-slate-500">Còn lại</p>
+                  <p id="ct-con-lai" class="mt-0.5 text-sm font-bold text-emerald-600">0đ</p>
+                </div>
+              </div>
+            </div>
+
             <div class="rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
               <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                Tỷ lệ hoàn thành theo ngày
+                Phân bổ theo danh mục
               </h3>
+              <p id="ct-danh-muc-trong" class="hidden py-4 text-center text-xs text-slate-500">
+                Chưa có dữ liệu chi tiêu trong tháng này.
+              </p>
               <div class="relative h-48 w-full">
-                <canvas id="bieu-do-xu-huong"></canvas>
+                <canvas id="bieu-do-chi-tieu"></canvas>
               </div>
+              <div id="ct-danh-sach-danh-muc" class="mt-3 space-y-2"></div>
             </div>
 
-            <div class="rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
-              <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                Mức độ duy trì từng thói quen
-              </h3>
-              <div class="relative h-52 w-full">
-                <canvas id="bieu-do-thoi-quen"></canvas>
+            <div>
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Giao dịch gần đây
+                </h3>
+                <button
+                  id="ct-nut-ghi-nhanh"
+                  type="button"
+                  class="rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-chu_dao-700"
+                >
+                  + Ghi nhanh
+                </button>
               </div>
+
+              <form
+                id="ct-form-ghi-nhanh"
+                class="mb-3 hidden space-y-2 rounded-2xl border border-chu_dao-100 bg-white p-3 shadow-sm"
+              >
+                <div class="grid grid-cols-2 gap-2">
+                  <input
+                    id="ct-nhap-so-tien"
+                    type="number"
+                    min="1000"
+                    step="1000"
+                    required
+                    placeholder="Số tiền (VNĐ)"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-chu_dao-400"
+                  />
+                  <select
+                    id="ct-chon-danh-muc"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-chu_dao-400"
+                  >
+                    <option value="an_uong">Ăn uống</option>
+                    <option value="di_chuyen">Di chuyển</option>
+                    <option value="nha_cua">Nhà cửa &amp; Hóa đơn</option>
+                    <option value="mua_sam">Mua sắm</option>
+                    <option value="hoc_tap">Học tập</option>
+                    <option value="giai_tri">Giải trí</option>
+                    <option value="khac">Khác</option>
+                  </select>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <input
+                    id="ct-nhap-mo-ta"
+                    type="text"
+                    required
+                    maxlength="200"
+                    placeholder="Ví dụ: Cơm sườn, Đổ xăng..."
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-chu_dao-400"
+                  />
+                  <input
+                    id="ct-nhap-ngay"
+                    type="date"
+                    required
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-chu_dao-400"
+                  />
+                </div>
+                <div class="flex justify-end gap-1.5">
+                  <button
+                    id="ct-huy-ghi-nhanh"
+                    type="button"
+                    class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="submit"
+                    class="rounded-xl bg-chu_dao-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-chu_dao-700"
+                  >
+                    Lưu khoản chi
+                  </button>
+                </div>
+              </form>
+
+              <div id="ct-danh-sach-giao-dich" class="space-y-2"></div>
             </div>
           </div>
         </section>

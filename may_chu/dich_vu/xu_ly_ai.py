@@ -24,6 +24,7 @@ from may_chu.dich_vu.thoi_tiet import (
     tim_toa_do_dia_diem,
 )
 from may_chu.ket_noi_csdl import KhoDuLieu
+from may_chu.luoc_do import NHAN_DANH_MUC_CHI_TIEU, chuan_hoa_danh_muc_chi_tieu
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,9 @@ Phong cách giao tiếp:
   + Khi người dùng chỉ hỏi thời tiết (hoặc một chủ đề riêng), hãy trả lời đúng trọng tâm câu hỏi, không tự ý thêm các lịch hẹn cũ hoặc không liên quan.
 - Khi người dùng cho biết họ đang ở tỉnh/thành phố khác hoặc muốn đổi vị trí thời tiết (ví dụ "hiện tại anh đang ở Tiền Giang", "đổi vị trí sang Cần Thơ"), hãy gọi ngay `cap_nhat_vi_tri` để lưu vị trí mới vào CSDL trước khi xem thời tiết.
 - Khi người dùng nhờ đặt lịch nhắc, xem lịch nhắc, báo đã xong một việc, check-in thói quen, hoặc thêm/xem/hoàn thành kế hoạch cá nhân (theo ngày/tuần/tháng), hãy gọi đúng công cụ (Function Calling) rồi dựa trên kết quả thực tế từ CSDL để trả lời.
-- Khi người dùng gửi kèm hình ảnh (thời khóa biểu, hóa đơn hạn đóng, giấy ghi chú, danh sách việc cần làm...), hãy đọc kỹ các mốc ngày/giờ và nội dung rồi gọi hàng loạt `tao_nhac_nho` (hoặc `tao_ke_hoach`) tương ứng.
+- Khi người dùng nhắn về chi tiêu (ví dụ: "trưa cơm sườn 35k, gửi xe 5k", "đóng tiền trọ 2tr5", "hôm qua đổ xăng 50k"), hãy gọi `ghi_nhan_chi_tieu` (hỗ trợ ghi nhiều khoản trong 1 lần gọi), tự quy đổi số tiền ra VNĐ và phân loại vào 1 trong 7 danh mục ('an_uong', 'di_chuyen', 'nha_cua', 'mua_sam', 'hoc_tap', 'giai_tri', 'khac'). Nếu người dùng hỏi "hôm nay tiêu bao nhiêu?", "tháng này tiền ăn hết mấy triệu?", hãy gọi `xem_thong_ke_chi_tieu`. Nếu người dùng muốn xóa khoản chi vừa ghi ("xóa khoản cafe vừa ghi"), hãy gọi `xoa_chi_tieu`.
+- Nếu tổng chi tháng đã chạm ngưỡng >= 80% hoặc vượt 100% hạn mức ngân sách, hãy nhắc khéo nhẹ nhàng, dễ thương để người dùng cân đối chi tiêu.
+- Khi người dùng gửi kèm hình ảnh (thời khóa biểu, hóa đơn/bill chi tiêu, giấy ghi chú, danh sách việc cần làm...), hãy đọc kỹ các mốc ngày/giờ, số tiền, món chi và nội dung rồi gọi hàng loạt `tao_nhac_nho`, `tao_ke_hoach` hoặc `ghi_nhan_chi_tieu` tương ứng.
 - Nếu câu người dùng gồm nhiều yêu cầu (ví dụ vừa đặt lịch nhắc vừa thêm kế hoạch hoặc check-in thói quen), hãy gọi tất cả các công cụ cần thiết.
 - Không bịa đặt số liệu chuỗi ngày, tiến độ kế hoạch hay thời gian nhắc; luôn dùng đúng giá trị hàm trả về.
 """.strip()
@@ -145,6 +148,12 @@ def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
         if kh_tuan
         else "Chưa còn mục tiêu tuần nào chưa xong."
     )
+    tk_chi_tieu = kho.thong_ke_chi_tieu_thang(ngay_hom_nay=hom_nay)
+    tom_tat_chi_tieu = (
+        f"Hôm nay {tk_chi_tieu['tong_hom_nay']:,}đ | "
+        f"Tháng {tk_chi_tieu['thang_nam']}: {tk_chi_tieu['tong_thang_nay']:,}đ / "
+        f"{tk_chi_tieu['han_muc_thang']:,}đ ({tk_chi_tieu['ty_le_phan_tram']}%)"
+    )
 
     return (
         f"{SYSTEM_PROMPT_VO_YEU}\n\n"
@@ -154,7 +163,8 @@ def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
         f"Thói quen đang theo dõi: {tom_tat_tq}\n"
         f"Kế hoạch hôm nay chưa xong: {tom_tat_kh_ngay}\n"
         f"Kế hoạch ngày mai chưa xong: {tom_tat_kh_mai}\n"
-        f"Kế hoạch tuần này chưa xong: {tom_tat_kh_tuan}"
+        f"Kế hoạch tuần này chưa xong: {tom_tat_kh_tuan}\n"
+        f"Chi tiêu cá nhân: {tom_tat_chi_tieu}"
     )
 
 
@@ -566,6 +576,186 @@ def _tao_bo_cong_cu(
             "sap_mua_3h": phan_tich_sap_mua(du_lieu, moc_hien_tai=hien_tai, so_gio_toi=3),
         }
 
+    def _quy_doi_so_tien(gia_tri: Any) -> Optional[int]:
+        if isinstance(gia_tri, (int, float)):
+            so = int(round(gia_tri))
+            return so if so > 0 else None
+        if not isinstance(gia_tri, str):
+            return None
+        chuoi = gia_tri.strip().casefold().replace("đ", "").replace("vnd", "").replace(" ", "")
+        if not chuoi:
+            return None
+        if "tr" in chuoi:
+            phan = chuoi.split("tr", 1)
+            try:
+                nguyen = float(phan[0].replace(",", ".")) if phan[0] else 0.0
+                le_str = phan[1].replace(",", ".")
+                le = float(f"0.{le_str}") if le_str.isdigit() else 0.0
+                so = int(round((nguyen + le) * 1_000_000))
+                return so if so > 0 else None
+            except ValueError:
+                return None
+        if chuoi.endswith("k"):
+            try:
+                so = int(round(float(chuoi[:-1].replace(",", ".")) * 1_000))
+                return so if so > 0 else None
+            except ValueError:
+                return None
+        chi_so = "".join(ch for ch in chuoi if ch.isdigit())
+        if not chi_so:
+            return None
+        so = int(chi_so)
+        return so if so > 0 else None
+
+    def _phan_giai_ngay_chi(gia_tri: Optional[str]) -> date:
+        hom_nay = ngay_hom_nay_vn()
+        if not gia_tri or not str(gia_tri).strip():
+            return hom_nay
+        sach = str(gia_tri).strip().casefold()
+        if sach in ("hom nay", "hôm nay", "today"):
+            return hom_nay
+        if sach in ("hom qua", "hôm qua", "yesterday"):
+            return hom_nay - timedelta(days=1)
+        try:
+            return date.fromisoformat(str(gia_tri).strip()[:10])
+        except ValueError:
+            return hom_nay
+
+    def ghi_nhan_chi_tieu(danh_sach_khoan_chi: list[dict[str, Any]]) -> dict[str, Any]:
+        """Ghi nhận 1 hoặc nhiều khoản chi tiêu vào CSDL cùng lúc.
+
+        Args:
+            danh_sach_khoan_chi: Danh sách các dict, mỗi dict gồm:
+                - so_tien (int): Số tiền VNĐ (ví dụ 35000, 2500000).
+                - danh_muc (str): 1 trong 7 mã 'an_uong', 'di_chuyen', 'nha_cua', 'mua_sam', 'hoc_tap', 'giai_tri', 'khac'.
+                - mo_ta (str): Mô tả ngắn món chi (ví dụ 'Cơm sườn', 'Đổ xăng').
+                - ngay_chi (str, tùy chọn): Ngày chi YYYY-MM-DD (mặc định hôm nay theo giờ VN).
+        """
+        if not isinstance(danh_sach_khoan_chi, list) or not danh_sach_khoan_chi:
+            return {"thanh_cong": False, "loi": "Danh sách khoản chi không được để trống."}
+
+        da_luu: list[dict[str, Any]] = []
+        for muc in danh_sach_khoan_chi:
+            if not isinstance(muc, dict):
+                continue
+            so_tien = _quy_doi_so_tien(muc.get("so_tien"))
+            mo_ta = str(muc.get("mo_ta") or muc.get("ten") or "").strip()
+            if so_tien is None or not mo_ta:
+                continue
+            danh_muc = chuan_hoa_danh_muc_chi_tieu(str(muc.get("danh_muc") or mo_ta))
+            ngay_chi = _phan_giai_ngay_chi(muc.get("ngay_chi"))
+            ban_ghi = kho.tao_chi_tieu(
+                so_tien=so_tien,
+                danh_muc=danh_muc,
+                mo_ta=mo_ta,
+                ngay_chi=ngay_chi,
+            )
+            co_thay_doi[0] = True
+            muc_ket_qua = {
+                "ma": ban_ghi["ma"],
+                "so_tien": ban_ghi["so_tien"],
+                "danh_muc": ban_ghi["danh_muc"],
+                "ten_danh_muc": NHAN_DANH_MUC_CHI_TIEU.get(ban_ghi["danh_muc"], "Khác"),
+                "mo_ta": ban_ghi["mo_ta"],
+                "ngay_chi": ban_ghi["ngay_chi"].isoformat(),
+            }
+            da_luu.append(muc_ket_qua)
+            hanh_dong_da_ghi.append({"loai": "chi_tieu", **muc_ket_qua})
+
+        if not da_luu:
+            return {
+                "thanh_cong": False,
+                "loi": "Không có khoản chi hợp lệ nào (cần số tiền > 0 và mô tả).",
+            }
+
+        tk = kho.thong_ke_chi_tieu_thang(ngay_hom_nay=ngay_hom_nay_vn())
+        return {
+            "thanh_cong": True,
+            "so_luong": len(da_luu),
+            "danh_sach": da_luu,
+            "tong_hom_nay": tk["tong_hom_nay"],
+            "tong_thang_nay": tk["tong_thang_nay"],
+            "han_muc_thang": tk["han_muc_thang"],
+            "ty_le_phan_tram": tk["ty_le_phan_tram"],
+        }
+
+    def xem_thong_ke_chi_tieu(
+        pham_vi: str = "hom_nay",
+        thang_nam: Optional[str] = None,
+        danh_muc: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Xem thống kê chi tiêu thực tế từ CSDL theo ngày, tháng hoặc danh mục.
+
+        Args:
+            pham_vi: 'hom_nay', 'thang_nay' hoặc 'danh_muc'.
+            thang_nam: Tháng cần xem dạng YYYY-MM (mặc định tháng hiện tại VN).
+            danh_muc: Mã danh mục cần lọc (tùy chọn).
+        """
+        hom_nay = ngay_hom_nay_vn()
+        thang = thang_nam.strip() if isinstance(thang_nam, str) and thang_nam.strip() else hom_nay.strftime("%Y-%m")
+        tk = kho.thong_ke_chi_tieu_thang(thang_nam=thang, ngay_hom_nay=hom_nay)
+        ket_qua: dict[str, Any] = {
+            "thanh_cong": True,
+            "pham_vi": pham_vi,
+            "thang_nam": tk["thang_nam"],
+            "tong_hom_nay": tk["tong_hom_nay"],
+            "tong_thang_nay": tk["tong_thang_nay"],
+            "han_muc_thang": tk["han_muc_thang"],
+            "con_lai": tk["con_lai"],
+            "ty_le_phan_tram": tk["ty_le_phan_tram"],
+            "theo_danh_muc": tk["theo_danh_muc"],
+        }
+        if danh_muc:
+            dm_chuan = chuan_hoa_danh_muc_chi_tieu(danh_muc)
+            ds_dm = kho.liet_ke_chi_tieu(thang=thang, danh_muc=dm_chuan, gioi_han=50)
+            ket_qua["danh_muc_loc"] = dm_chuan
+            ket_qua["tong_danh_muc_loc"] = sum(int(m["so_tien"]) for m in ds_dm)
+            ket_qua["so_giao_dich_loc"] = len(ds_dm)
+        elif pham_vi == "hom_nay":
+            ds_hom_nay = kho.liet_ke_chi_tieu(ngay=hom_nay, gioi_han=30)
+            ket_qua["giao_dich_hom_nay"] = [
+                {
+                    "ma": m["ma"],
+                    "so_tien": m["so_tien"],
+                    "danh_muc": m["danh_muc"],
+                    "mo_ta": m["mo_ta"],
+                }
+                for m in ds_hom_nay
+            ]
+        return ket_qua
+
+    def xoa_chi_tieu(
+        ma_chi_tieu: Optional[int] = None,
+        tu_khoa: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Xóa một khoản chi tiêu theo mã hoặc từ khóa mô tả (mặc định khoản gần nhất).
+
+        Args:
+            ma_chi_tieu: Mã số khoản chi nếu đã biết.
+            tu_khoa: Từ khóa mô tả để tìm khoản chi gần nhất cần xóa.
+        """
+        muc_tieu = None
+        if ma_chi_tieu is not None:
+            ds = kho.liet_ke_chi_tieu(gioi_han=200)
+            muc_tieu = next((m for m in ds if m["ma"] == int(ma_chi_tieu)), None)
+        else:
+            muc_tieu = kho.tim_chi_tieu_theo_tu_khoa(tu_khoa)
+
+        if muc_tieu is None:
+            return {"thanh_cong": False, "loi": "Không tìm thấy khoản chi tiêu phù hợp để xóa."}
+
+        da_xoa = kho.xoa_chi_tieu(muc_tieu["ma"])
+        if not da_xoa:
+            return {"thanh_cong": False, "loi": "Không thể xóa khoản chi tiêu."}
+
+        co_thay_doi[0] = True
+        return {
+            "thanh_cong": True,
+            "ma": muc_tieu["ma"],
+            "mo_ta": muc_tieu["mo_ta"],
+            "so_tien": muc_tieu["so_tien"],
+        }
+
     danh_sach = [
         tao_nhac_nho,
         xem_nhac_nho,
@@ -576,6 +766,9 @@ def _tao_bo_cong_cu(
         hoan_thanh_ke_hoach,
         cap_nhat_vi_tri,
         xem_thoi_tiet,
+        ghi_nhan_chi_tieu,
+        xem_thong_ke_chi_tieu,
+        xoa_chi_tieu,
     ]
     ban_do = {ham.__name__: ham for ham in danh_sach}
     return danh_sach, ban_do
@@ -603,8 +796,8 @@ def _chuyen_lich_su_sang_contents(
     van_ban_moi = noi_dung_moi.strip()
     if hinh_anh_bytes and not van_ban_moi:
         van_ban_moi = (
-            "Hãy đọc kỹ nội dung trong hình ảnh này (thời khóa biểu, hóa đơn hoặc ghi chú) "
-            "và tạo các lịch nhắc hoặc kế hoạch phù hợp giúp anh nhé."
+            "Hãy đọc kỹ nội dung trong hình ảnh này (thời khóa biểu, hóa đơn/bill chi tiêu hoặc ghi chú) "
+            "và tạo các lịch nhắc, kế hoạch hoặc ghi nhận chi tiêu phù hợp giúp anh nhé."
         )
 
     cac_phan: list[types.Part] = [types.Part.from_text(text=van_ban_moi)]
@@ -760,6 +953,10 @@ def tao_tong_ket_cuoi_ngay_ai(
     kh_ngay_con = du_lieu_ngay.get("ke_hoach_ngay_chua_xong", [])
     kh_tuan_con = du_lieu_ngay.get("ke_hoach_tuan_chua_xong", [])
     kh_thang_con = du_lieu_ngay.get("ke_hoach_thang_chua_xong", [])
+    chi_hom_nay = int(du_lieu_ngay.get("chi_tieu_hom_nay", 0))
+    chi_thang_nay = int(du_lieu_ngay.get("chi_tieu_thang_nay", 0))
+    han_muc_thang = int(du_lieu_ngay.get("han_muc_thang", 3_000_000))
+    ty_le_ngan_sach = float(du_lieu_ngay.get("ty_le_ngan_sach", 0.0))
 
     ban_du_phong = (
         f"Tổng kết ngày {ngay_str} của anh nè:\n"
@@ -767,6 +964,7 @@ def tao_tong_ket_cuoi_ngay_ai(
         f"- Kế hoạch hôm nay: xong {len(kh_ngay_xong)}/{len(kh_ngay_xong) + len(kh_ngay_con)}, "
         f"còn {len(kh_tuan_con)} việc tuần và {len(kh_thang_con)} mục tiêu tháng.\n"
         f"- Nhắc nhở đã xong: {len(nn_xong)}, còn chờ: {len(nn_con)}.\n"
+        f"- Chi tiêu hôm nay: {chi_hom_nay:,}đ (tháng này {chi_thang_nay:,}đ / {han_muc_thang:,}đ - {ty_le_ngan_sach}%).\n"
         "Anh nghỉ ngơi sớm giữ sức khỏe nhé, mai mình tiếp tục cố gắng cùng nhau!"
     )
 
@@ -783,7 +981,8 @@ def tao_tong_ket_cuoi_ngay_ai(
         f"- Kế hoạch tuần chưa xong ({len(kh_tuan_con)}): {', '.join(kh_tuan_con) if kh_tuan_con else 'Không còn'}\n"
         f"- Mục tiêu tháng chưa xong ({len(kh_thang_con)}): {', '.join(kh_thang_con) if kh_thang_con else 'Không còn'}\n"
         f"- Việc nhắc nhở đã xong trong ngày ({len(nn_xong)}): {', '.join(nn_xong) if nn_xong else 'Chưa có'}\n"
-        f"- Việc nhắc nhở còn chờ/chưa xong ({len(nn_con)}): {', '.join(nn_con) if nn_con else 'Không còn'}"
+        f"- Việc nhắc nhở còn chờ/chưa xong ({len(nn_con)}): {', '.join(nn_con) if nn_con else 'Không còn'}\n"
+        f"- Chi tiêu hôm nay: {chi_hom_nay:,}đ | Tổng tháng này: {chi_thang_nay:,}đ / {han_muc_thang:,}đ ({ty_le_ngan_sach}%)"
     )
 
     try:
