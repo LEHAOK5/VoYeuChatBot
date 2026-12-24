@@ -1,7 +1,7 @@
 """Lớp kết nối và truy vấn CSDL thống nhất (PostgreSQL Pooler / Supabase API / Lưu tạm cục bộ)."""
 
 from abc import ABC, abstractmethod
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from queue import Empty, Full, LifoQueue
 import time as _time
 from typing import Any, Callable, Optional
@@ -11,6 +11,7 @@ from psycopg2.extras import Json, RealDictCursor
 
 from may_chu.cau_hinh import chuan_hoa_gio_vn, gio_hien_tai_vn, lay_cai_dat, ngay_hom_nay_vn
 from may_chu.dich_vu.ke_hoach_helper import chuan_hoa_ngay_muc_tieu, sap_xep_ke_hoach
+from may_chu.dich_vu.lich_chinh_thong import khung_thang_lich
 from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
 
 _COT_KE_HOACH = (
@@ -160,10 +161,8 @@ def _khoang_ngay_theo_thang(thang_nam: str) -> tuple[date, date]:
     """Trả về [ngay_dau, ngay_dau_thang_sau) cho chuỗi YYYY-MM."""
     nam_str, thang_str = thang_nam.split("-")
     nam, thang = int(nam_str), int(thang_str)
-    ngay_dau = date(nam, thang, 1)
-    if thang == 12:
-        return ngay_dau, date(nam + 1, 1, 1)
-    return ngay_dau, date(nam, thang + 1, 1)
+    ngay_dau, ngay_cuoi, _ = khung_thang_lich(nam, thang)
+    return ngay_dau, ngay_cuoi + timedelta(days=1)
 
 
 def _tong_hop_thong_ke_chi_tieu(
@@ -202,11 +201,11 @@ def _tong_hop_thong_ke_chi_tieu(
             else 0.0
         )
 
-    ngay_dau, ngay_sau = _khoang_ngay_theo_thang(thang_nam)
-    tong_ngay_thang = (ngay_sau - ngay_dau).days
+    nam_str, thang_str = thang_nam.split("-")
+    _, ngay_cuoi, tong_ngay_thang = khung_thang_lich(int(nam_str), int(thang_str))
     thang_hien_tai = ngay_hom_nay.strftime("%Y-%m")
     if thang_nam == thang_hien_tai:
-        so_ngay_con_lai = max(1, (ngay_sau - ngay_hom_nay).days)
+        so_ngay_con_lai = max(1, ngay_cuoi.day - ngay_hom_nay.day + 1)
     elif thang_nam < thang_hien_tai:
         so_ngay_con_lai = 0
     else:
@@ -478,6 +477,9 @@ class KhoDuLieu(ABC):
     def lay_hoac_tao_ngan_sach(self, thang_nam: str) -> dict[str, Any]: ...
 
     @abstractmethod
+    def lay_ngan_sach_hien_thi(self, thang_nam: str) -> int: ...
+
+    @abstractmethod
     def cap_nhat_ngan_sach(self, thang_nam: str, han_muc_thang: int) -> dict[str, Any]: ...
 
     def thong_ke_chi_tieu_thang(
@@ -489,10 +491,10 @@ class KhoDuLieu(ABC):
         hom_nay = ngay_hom_nay or ngay_hom_nay_vn()
         thang = thang_nam or hom_nay.strftime("%Y-%m")
         ds_thang = self.liet_ke_chi_tieu(thang=thang, gioi_han=500)
-        ngan_sach = self.lay_hoac_tao_ngan_sach(thang)
+        han_muc = self.lay_ngan_sach_hien_thi(thang)
         return _tong_hop_thong_ke_chi_tieu(
             ds_thang=ds_thang,
-            han_muc_thang=int(ngan_sach["han_muc_thang"]),
+            han_muc_thang=han_muc,
             thang_nam=thang,
             ngay_hom_nay=hom_nay,
         )
@@ -1325,6 +1327,27 @@ class KhoPostgres(KhoDuLieu):
         assert row is not None
         return _chuan_hoa_ngan_sach(row)
 
+    def lay_ngan_sach_hien_thi(self, thang_nam: str) -> int:
+        row = self._thuc_thi(
+            "SELECT han_muc_thang FROM public.ngan_sach_chi_tieu WHERE thang_nam = %s",
+            (thang_nam,),
+            lay_mot=True,
+        )
+        if row:
+            return int(row["han_muc_thang"])
+        row_truoc = self._thuc_thi(
+            """
+            SELECT han_muc_thang
+            FROM public.ngan_sach_chi_tieu
+            WHERE thang_nam < %s
+            ORDER BY thang_nam DESC
+            LIMIT 1
+            """,
+            (thang_nam,),
+            lay_mot=True,
+        )
+        return int(row_truoc["han_muc_thang"]) if row_truoc else _HAN_MUC_CHI_TIEU_MAC_DINH
+
     def liet_ke_chi_tieu_dinh_ky(
         self, chi_dang_hoat_dong: bool = True
     ) -> list[dict[str, Any]]:
@@ -1419,6 +1442,27 @@ class KhoPostgres(KhoDuLieu):
         )
         assert row is not None
         return _chuan_hoa_ngan_sach(row)
+
+    def lay_ngan_sach_hien_thi(self, thang_nam: str) -> int:
+        row = self._thuc_thi(
+            "SELECT han_muc_thang FROM public.ngan_sach_chi_tieu WHERE thang_nam = %s",
+            (thang_nam,),
+            lay_mot=True,
+        )
+        if row:
+            return int(row["han_muc_thang"])
+        row_truoc = self._thuc_thi(
+            """
+            SELECT han_muc_thang
+            FROM public.ngan_sach_chi_tieu
+            WHERE thang_nam < %s
+            ORDER BY thang_nam DESC
+            LIMIT 1
+            """,
+            (thang_nam,),
+            lay_mot=True,
+        )
+        return int(row_truoc["han_muc_thang"]) if row_truoc else _HAN_MUC_CHI_TIEU_MAC_DINH
 
     def liet_ke_chi_tieu_dinh_ky(
         self, chi_dang_hoat_dong: bool = True
@@ -2042,6 +2086,28 @@ class KhoSupabase(KhoDuLieu):
         )
         return _chuan_hoa_ngan_sach(res_moi.data[0])
 
+    def lay_ngan_sach_hien_thi(self, thang_nam: str) -> int:
+        res = (
+            self._client.table("ngan_sach_chi_tieu")
+            .select("han_muc_thang")
+            .eq("thang_nam", thang_nam)
+            .limit(1)
+            .execute()
+        )
+        if res.data:
+            return int(res.data[0]["han_muc_thang"])
+        res_truoc = (
+            self._client.table("ngan_sach_chi_tieu")
+            .select("han_muc_thang")
+            .lt("thang_nam", thang_nam)
+            .order("thang_nam", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if res_truoc.data:
+            return int(res_truoc.data[0]["han_muc_thang"])
+        return _HAN_MUC_CHI_TIEU_MAC_DINH
+
     def cap_nhat_ngan_sach(self, thang_nam: str, han_muc_thang: int) -> dict[str, Any]:
         res = (
             self._client.table("ngan_sach_chi_tieu")
@@ -2268,6 +2334,28 @@ class KhoSupabase(KhoDuLieu):
             .execute()
         )
         return _chuan_hoa_ngan_sach(res_moi.data[0])
+
+    def lay_ngan_sach_hien_thi(self, thang_nam: str) -> int:
+        res = (
+            self._client.table("ngan_sach_chi_tieu")
+            .select("han_muc_thang")
+            .eq("thang_nam", thang_nam)
+            .limit(1)
+            .execute()
+        )
+        if res.data:
+            return int(res.data[0]["han_muc_thang"])
+        res_truoc = (
+            self._client.table("ngan_sach_chi_tieu")
+            .select("han_muc_thang")
+            .lt("thang_nam", thang_nam)
+            .order("thang_nam", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if res_truoc.data:
+            return int(res_truoc.data[0]["han_muc_thang"])
+        return _HAN_MUC_CHI_TIEU_MAC_DINH
 
     def cap_nhat_ngan_sach(self, thang_nam: str, han_muc_thang: int) -> dict[str, Any]:
         res = (
@@ -2737,6 +2825,17 @@ class KhoTamCucBo(KhoDuLieu):
             }
         return dict(self._ngan_sach[thang_nam])
 
+    def lay_ngan_sach_hien_thi(self, thang_nam: str) -> int:
+        if thang_nam in self._ngan_sach:
+            return int(self._ngan_sach[thang_nam]["han_muc_thang"])
+        cac_thang_truoc = sorted(
+            (k for k in self._ngan_sach if k < thang_nam),
+            reverse=True,
+        )
+        if cac_thang_truoc:
+            return int(self._ngan_sach[cac_thang_truoc[0]]["han_muc_thang"])
+        return _HAN_MUC_CHI_TIEU_MAC_DINH
+
     def cap_nhat_ngan_sach(self, thang_nam: str, han_muc_thang: int) -> dict[str, Any]:
         hien_tai = self._ngan_sach.get(thang_nam)
         if hien_tai is None:
@@ -2750,6 +2849,17 @@ class KhoTamCucBo(KhoDuLieu):
             hien_tai["han_muc_thang"] = int(han_muc_thang)
             hien_tai["thoi_gian_cap_nhat"] = gio_hien_tai_vn()
         return dict(self._ngan_sach[thang_nam])
+
+    def lay_ngan_sach_hien_thi(self, thang_nam: str) -> int:
+        if thang_nam in self._ngan_sach:
+            return int(self._ngan_sach[thang_nam]["han_muc_thang"])
+        cac_thang_truoc = sorted(
+            (k for k in self._ngan_sach if k < thang_nam),
+            reverse=True,
+        )
+        if cac_thang_truoc:
+            return int(self._ngan_sach[cac_thang_truoc[0]]["han_muc_thang"])
+        return _HAN_MUC_CHI_TIEU_MAC_DINH
 
     def liet_ke_chi_tieu_dinh_ky(
         self, chi_dang_hoat_dong: bool = True
@@ -2891,6 +3001,17 @@ class KhoTamCucBo(KhoDuLieu):
             }
         return dict(self._ngan_sach[thang_nam])
 
+    def lay_ngan_sach_hien_thi(self, thang_nam: str) -> int:
+        if thang_nam in self._ngan_sach:
+            return int(self._ngan_sach[thang_nam]["han_muc_thang"])
+        cac_thang_truoc = sorted(
+            (k for k in self._ngan_sach if k < thang_nam),
+            reverse=True,
+        )
+        if cac_thang_truoc:
+            return int(self._ngan_sach[cac_thang_truoc[0]]["han_muc_thang"])
+        return _HAN_MUC_CHI_TIEU_MAC_DINH
+
     def cap_nhat_ngan_sach(self, thang_nam: str, han_muc_thang: int) -> dict[str, Any]:
         hien_tai = self._ngan_sach.get(thang_nam)
         if hien_tai is None:
@@ -2904,6 +3025,17 @@ class KhoTamCucBo(KhoDuLieu):
             hien_tai["han_muc_thang"] = int(han_muc_thang)
             hien_tai["thoi_gian_cap_nhat"] = gio_hien_tai_vn()
         return dict(self._ngan_sach[thang_nam])
+
+    def lay_ngan_sach_hien_thi(self, thang_nam: str) -> int:
+        if thang_nam in self._ngan_sach:
+            return int(self._ngan_sach[thang_nam]["han_muc_thang"])
+        cac_thang_truoc = sorted(
+            (k for k in self._ngan_sach if k < thang_nam),
+            reverse=True,
+        )
+        if cac_thang_truoc:
+            return int(self._ngan_sach[cac_thang_truoc[0]]["han_muc_thang"])
+        return _HAN_MUC_CHI_TIEU_MAC_DINH
 
     def liet_ke_chi_tieu_dinh_ky(
         self, chi_dang_hoat_dong: bool = True

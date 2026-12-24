@@ -1,9 +1,10 @@
 """Tiện ích chuẩn hóa kỳ kế hoạch (ngày/tuần/tháng) và tính tiến độ."""
 
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Optional
 
 from may_chu.cau_hinh import ngay_hom_nay_vn
+from may_chu.dich_vu.lich_chinh_thong import khung_thang_lich, khung_tuan_lich
 
 THU_TU_UU_TIEN = {"cao": 0, "trung_binh": 1, "thap": 2}
 
@@ -19,9 +20,9 @@ def chuan_hoa_ngay_muc_tieu(
     """
     ngay = ngay_tham_chieu or ngay_hom_nay_vn()
     if loai_ke_hoach == "tuan":
-        return ngay - timedelta(days=ngay.weekday())
+        return khung_tuan_lich(ngay)[0]
     if loai_ke_hoach == "thang":
-        return ngay.replace(day=1)
+        return khung_thang_lich(ngay.year, ngay.month)[0]
     return ngay
 
 

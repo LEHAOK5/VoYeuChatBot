@@ -69,7 +69,7 @@ BotChatAi/
 ├── may_chu/
 │   ├── __init__.py                     # Đánh dấu package Python may_chu
 │   ├── bao_mat.py                      # Xác thực mã PIN cá nhân bằng JWT HS256 lưu trong HttpOnly Cookie
-│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.24.4") & múi giờ UTC+7
+│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.24.5") & múi giờ UTC+7
 │   ├── ket_noi_csdl.py                 # Lớp trừu tượng KhoDuLieu + 3 cài đặt: KhoPostgres, KhoSupabase, KhoTamCucBo
 │   ├── luoc_do.py                      # Các Pydantic BaseModel validate dữ liệu vào/ra cho toàn bộ API
 │   ├── ung_dung.py                     # Khởi tạo FastAPI app, gắn 9 router, /api/suc-khoe & static cục bộ
@@ -78,6 +78,7 @@ BotChatAi/
 │   │   ├── gui_thong_bao.py            # Gửi Web Push (pywebpush), tự xóa subscription lỗi 404/410
 │   │   ├── ke_hoach_helper.py          # Chuẩn hóa kỳ kế hoạch (ngày/tuần/tháng), sắp xếp & tính tiến độ
 │   │   ├── lap_lich.py                 # Nghiệp vụ quét nhắc nhở lặp, kế hoạch theo giờ/buổi, Smart Nudge, tổng kết (gồm chi tiêu), thời tiết
+│   │   ├── lich_chinh_thong.py         # Tiện ích lịch chính thống động cho mọi năm (Thứ Hai–CN, monthrange, cộng tháng qua biên năm)
 │   │   ├── thoi_tiet.py                # Tích hợp Open-Meteo Forecast/Geocoding, bảng tọa độ VN & Nominatim Reverse
 │   │   ├── thong_ke_thoi_quen.py       # Tổng hợp dữ liệu biểu đồ hoàn thành thói quen theo 7 ngày / 30 ngày
 │   │   ├── tinh_chuoi_thoi_quen.py     # Thuật toán tính chuỗi ngày liên tiếp (chuoi_hien_tai) & kỷ lục (chuoi_ky_luc)
@@ -117,7 +118,7 @@ BotChatAi/
 │       ├── trang_thai_trong.js         # Thành phần trạng thái trống bấm được (+ Thêm mục đầu tiên & Nhờ Vợ yêu)
 │       └── ung_dung.js                 # Điểm điều phối chính: Today Strip, Badges, Bottom Sheet, đồng bộ 15s & CRUD
 └── kiem_thu/
-    └── test_api_nen_tang.py            # Bộ kiểm thử tự động pytest (31 test cases) chạy trên KhoTamCucBo
+    └── test_api_nen_tang.py            # Bộ kiểm thử tự động pytest (35 test cases) chạy trên KhoTamCucBo
 ```
 
 ---
@@ -147,7 +148,7 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 
 | Method | Đường dẫn | Tham số (Query / Body) | Mô tả ngắn & dữ liệu trả về |
 | --- | --- | --- | --- |
-| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.24.4`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/PIN |
+| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.24.5`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/PIN |
 | `GET` | `/api/xac-thuc/trang-thai` | Không | Trả về `{ yeu_cau_pin, da_dang_nhap }` |
 | `POST` | `/api/xac-thuc/dang-nhap` | Body: `{ ma_pin }` | Đối chiếu PIN, cấp JWT `phien_vo_yeu` vào HttpOnly Cookie (`30` ngày) |
 | `POST` | `/api/xac-thuc/dang-xuat` | Không | Xóa cookie phiên `phien_vo_yeu` |
@@ -159,7 +160,7 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 | `PATCH` | `/api/nhac-nho/{ma}` | Body: `{ hanh_dong, so_phut_hoan?, thoi_gian_nhac_moi?, cong_viec_moi? }` | Cập nhật `da_xong`, `hoan` (+phút), `cho_nhac`, hoặc `sua_gio` |
 | `DELETE` | `/api/nhac-nho/{ma}` | Path: `ma` | Xóa nhắc nhở (`{ da_xoa, ma }`) |
 | `GET` | `/api/thoi-quen` | Không | Lấy danh sách thói quen đang hoạt động kèm `da_hoan_thanh_hom_nay` |
-| `GET` | `/api/thoi-quen/thong-ke` | Query: `pham_vi` (`tuan` \| `thang`) | Trả về `tong_quan`, mảng `theo_ngay`, mảng `theo_thoi_quen` cho Chart.js |
+| `GET` | `/api/thoi-quen/thong-ke` | Query: `pham_vi` (`tuan` \| `thang`), `thang?`, `ngay_tham_chieu?` | Trả về thống kê theo tuần Thứ 2–CN hoặc tháng 01–cuối tháng (3 trạng thái kỳ) |
 | `POST` | `/api/thoi-quen` | Body: `{ ten_thoi_quen, muc_tieu_ngay? }` | Tạo thói quen mới (`409` nếu trùng tên) |
 | `POST` | `/api/thoi-quen/{ma}/ghi-nhan` | Body: `{ da_hoan_thanh?, ngay_ghi_nhan?, ghi_chu? }` | Check-in hoặc hủy check-in, tự tính lại chuỗi hiện tại & kỷ lục |
 | `DELETE` | `/api/thoi-quen/{ma}` | Path: `ma` | Xóa thói quen & toàn bộ nhật ký liên quan |
@@ -278,7 +279,7 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 - **Đã hoàn thiện & kiểm chứng**:
   - Toàn bộ 4 giai đoạn cốt lõi (PWA 5 tab, 7 bảng Supabase có RLS, Gemini Function Calling + Vision + giọng nói, Web Push VAPID kèm icon/badge Android & chuông Messenger, lập lịch tự động & cơ chế khóa PIN JWT).
   - Các nâng cấp mở rộng: Sửa giờ inline ở danh sách Nhắc nhở, Action Cards viền màu tương tác trong chat, Dark Mode, biểu đồ Chart.js, Kế hoạch điều hướng `◀`/`▶` + khung giờ + nhắc mở màn / hỏi thăm `[Đã xong]` & `[Dời khi khác]` / nhắc gom 08:00 & 15:00, AI thời tiết Open-Meteo (bảng tọa độ 63 tỉnh VN + GPS + `06:00` sáng + nhắc sắp mưa), Ghi chép chi tiêu & sub-tab Thống kê Chi tiêu, và đợt nâng cấp UX 5 hạng mục (Today Strip, Nav Badges, Bottom Sheet `+`, Menu `+` chat + Toast, Cài đặt 2 tầng, Actionable Empty State & Hướng dẫn nhanh 30s).
-  - Bộ kiểm thử tự động `pytest kiem_thu/test_api_nen_tang.py` có **31 test cases** chạy qua hoàn toàn trên `KhoTamCucBo`.
+  - Bộ kiểm thử tự động `pytest kiem_thu/test_api_nen_tang.py` có **35 test cases** chạy qua hoàn toàn trên `KhoTamCucBo`.
 - **Lưu ý / Phần đang chủ động giữ cấu hình hoặc phụ thuộc dịch vụ ngoài**:
   - **`MA_PIN_CA_NHAN` hiện chưa bật trên Vercel**: theo yêu cầu trước đó của chủ dự án, khóa PIN tạm giữ trống để dùng nhanh trong giai đoạn hoàn thiện; khi công khai lâu dài nên đặt giá trị cho `MA_PIN_CA_NHAN` trên Vercel Environment Variables (cũng giúp API `/api/thong-bao/trang-thai-cron` chỉ trả khóa `CRON_SECRET` sau khi đã xác thực PIN).
   - **Nhắc hẹn chính xác từng phút khi tắt app phụ thuộc Trigger bên ngoài**: vì Vercel Hobby chỉ chạy Cron 1 lần/ngày, độ chính xác từng phút lúc khóa màn hình phụ thuộc vào Trigger **`1 phút một lần`** đang cấu hình trên **Google Apps Script** (có thể theo dõi trạng thái xanh/vàng ngay trong `⚙️ Cài đặt -> Báo giờ khi tắt app (24/7)`).

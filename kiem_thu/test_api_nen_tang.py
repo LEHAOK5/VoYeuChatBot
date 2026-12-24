@@ -485,8 +485,16 @@ def test_bao_mat_ma_pin_ca_nhan(client: TestClient, monkeypatch: pytest.MonkeyPa
     cau_hinh.lay_cai_dat.cache_clear()
 
 
-def test_thong_ke_thoi_quen_tuan_va_thang(client: TestClient, kho_tam: KhoTamCucBo):
-    hom_nay = cau_hinh.ngay_hom_nay_vn()
+def test_thong_ke_thoi_quen_tuan_va_thang(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    import calendar as _cal
+
+    # Cố định mốc Chủ Nhật 2026-12-27 để tuần (21-27/12) và tháng (01-31/12) chứa trọn các ngày test
+    hom_nay = date(2026, 12, 27)
+    monkeypatch.setattr("may_chu.tuyen_duong.thoi_quen.ngay_hom_nay_vn", lambda: hom_nay)
 
     # Khi chưa có thói quen nào -> không lỗi chia cho 0
     trong = client.get("/api/thoi-quen/thong-ke?pham_vi=tuan")
@@ -494,7 +502,7 @@ def test_thong_ke_thoi_quen_tuan_va_thang(client: TestClient, kho_tam: KhoTamCuc
     assert trong.json()["tong_quan"]["tong_thoi_quen"] == 0
     assert len(trong.json()["theo_ngay"]) == 7
 
-    # Tạo 2 thói quen và ghi nhận 3 ngày trong tuần
+    # Tạo 2 thói quen và ghi nhận 2 ngày cuối tuần
     tq1 = kho_tam.tao_thoi_quen("Đọc sách", 1)
     tq2 = kho_tam.tao_thoi_quen("Tập thể dục", 1)
     kho_tam.ghi_nhan_thoi_quen(tq1["ma"], hom_nay, True)
@@ -517,22 +525,22 @@ def test_thong_ke_thoi_quen_tuan_va_thang(client: TestClient, kho_tam: KhoTamCuc
     assert thang.status_code == 200
     dt_thang = thang.json()
     assert dt_thang["pham_vi"] == "thang"
-    assert len(dt_thang["theo_ngay"]) == 30
+    assert len(dt_thang["theo_ngay"]) == _cal.monthrange(hom_nay.year, hom_nay.month)[1]
     assert dt_thang["tong_quan"]["tong_luot_hoan_thanh"] == 3
 
-    # Kiểm tra thuần logic khi dữ liệu nằm ngoài phạm vi 7 ngày vẫn tính đúng trong 30 ngày
+    # Kiểm tra thuần logic khi dữ liệu nằm ngoài tuần vẫn tính đúng trong tháng 12
     ngay_xa = hom_nay - timedelta(days=10)
     kho_tam.ghi_nhan_thoi_quen(tq2["ma"], ngay_xa, True)
     kq_tuan = thong_ke_thoi_quen.tinh_thong_ke_thoi_quen(
         danh_sach_thoi_quen=kho_tam.lay_thoi_quen(hom_nay),
-        danh_sach_nhat_ky=kho_tam.lay_nhat_ky_thoi_quen(hom_nay - timedelta(days=6), hom_nay),
+        danh_sach_nhat_ky=kho_tam.lay_nhat_ky_thoi_quen(date(2026, 12, 21), date(2026, 12, 27)),
         pham_vi="tuan",
         ngay_moc=hom_nay,
     )
     assert kq_tuan["tong_quan"]["tong_luot_hoan_thanh"] == 3
     kq_thang = thong_ke_thoi_quen.tinh_thong_ke_thoi_quen(
         danh_sach_thoi_quen=kho_tam.lay_thoi_quen(hom_nay),
-        danh_sach_nhat_ky=kho_tam.lay_nhat_ky_thoi_quen(hom_nay - timedelta(days=29), hom_nay),
+        danh_sach_nhat_ky=kho_tam.lay_nhat_ky_thoi_quen(date(2026, 12, 1), date(2026, 12, 31)),
         pham_vi="thang",
         ngay_moc=hom_nay,
     )
@@ -1715,3 +1723,108 @@ def test_ai_tools_18_sua_xoa_va_can_lam_ro(kho_tam: KhoTamCucBo):
     kq_dk = ban_do["tao_chi_tieu_dinh_ky"]("Gói 4G", 90000, "nha_cua", 15, True)
     assert kq_dk["thanh_cong"] is True
     assert kq_dk["ngay_trong_thang"] == 15
+
+
+def test_co_lap_du_lieu_cung_thang_khac_nam(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    # Dữ liệu tháng 01/2026 không bị lẫn hay ghi đè khi chuyển sang 01/2027
+    client.put("/api/chi-tieu/ngan-sach", json={"thang_nam": "2026-01", "han_muc_thang": 2_000_000})
+    client.post(
+        "/api/chi-tieu",
+        json={"so_tien": 100000, "danh_muc": "an_uong", "mo_ta": "Cơm 2026", "ngay_chi": "2026-01-15"},
+    )
+    client.put("/api/chi-tieu/ngan-sach", json={"thang_nam": "2027-01", "han_muc_thang": 5_000_000})
+    client.post(
+        "/api/chi-tieu",
+        json={"so_tien": 250000, "danh_muc": "mua_sam", "mo_ta": "Áo 2027", "ngay_chi": "2027-01-15"},
+    )
+
+    tk_2026 = client.get("/api/chi-tieu/thong-ke?thang=2026-01").json()
+    tk_2027 = client.get("/api/chi-tieu/thong-ke?thang=2027-01").json()
+    assert tk_2026["tong_thang_nay"] == 100000
+    assert tk_2026["han_muc_thang"] == 2_000_000
+    assert tk_2027["tong_thang_nay"] == 250000
+    assert tk_2027["han_muc_thang"] == 5_000_000
+
+    # Xem một tháng chưa tạo ngân sách riêng (2027-02) -> kế thừa hiển thị 5M mà không tạo/đè dòng cũ
+    tk_2027_02 = client.get("/api/chi-tieu/thong-ke?thang=2027-02").json()
+    assert tk_2027_02["han_muc_thang"] == 5_000_000
+    assert "2027-02" not in kho_tam._ngan_sach
+
+    # Chi tiêu định kỳ sang năm mới 2027-01 vẫn tự ghi đúng dù đã xử lý ở 2026-01
+    dk = kho_tam.tao_chi_tieu_dinh_ky("Tiền mạng", 220000, "nha_cua", 15, True)
+    kho_tam.cap_nhat_chi_tieu_dinh_ky(dk["ma"], {"thang_da_xu_ly": "2026-01"})
+    monkeypatch.setattr(
+        lap_lich,
+        "gio_hien_tai_vn",
+        lambda: datetime(2027, 1, 15, 8, 0, tzinfo=cau_hinh.MUI_GIO_VN),
+    )
+    cau_hinh.lay_cai_dat.cache_clear()
+    kq_dk = lap_lich.xu_ly_chi_tieu_dinh_ky_den_han(kho_tam, cau_hinh.lay_cai_dat())
+    assert kq_dk["so_tu_dong_ghi"] == 1
+    assert kho_tam.lay_chi_tieu_dinh_ky_theo_ma(dk["ma"])["thang_da_xu_ly"] == "2027-01"
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_thong_ke_thoi_quen_lich_chinh_thong_va_nam_nhuan(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    tq = kho_tam.tao_thoi_quen("Uống nước", 1)
+    kho_tam.ghi_nhan_thoi_quen(tq["ma"], date(2026, 2, 1), True)
+    kho_tam.ghi_nhan_thoi_quen(tq["ma"], date(2026, 12, 31), True)
+    kho_tam.ghi_nhan_thoi_quen(tq["ma"], date(2027, 1, 1), True)
+
+    # Tháng thường 28 ngày (2026-02), năm nhuận 29 ngày (2028-02), 30 ngày (2026-04), 31 ngày (2026-12)
+    monkeypatch.setattr("may_chu.tuyen_duong.thoi_quen.ngay_hom_nay_vn", lambda: date(2028, 3, 5))
+    assert len(client.get("/api/thoi-quen/thong-ke?pham_vi=thang&thang=2026-02").json()["theo_ngay"]) == 28
+    assert len(client.get("/api/thoi-quen/thong-ke?pham_vi=thang&thang=2028-02").json()["theo_ngay"]) == 29
+    assert len(client.get("/api/thoi-quen/thong-ke?pham_vi=thang&thang=2026-04").json()["theo_ngay"]) == 30
+    assert len(client.get("/api/thoi-quen/thong-ke?pham_vi=thang&thang=2026-12").json()["theo_ngay"]) == 31
+
+    # Tuần vắt ngang 2 năm (28/12/2026 - 03/01/2027)
+    tuan_giao_nam = client.get("/api/thoi-quen/thong-ke?pham_vi=tuan&ngay_tham_chieu=2026-12-31").json()
+    assert tuan_giao_nam["tu_ngay"] == "2026-12-28"
+    assert tuan_giao_nam["den_ngay"] == "2027-01-03"
+    assert tuan_giao_nam["tong_quan"]["tong_luot_hoan_thanh"] == 2
+
+    # Ngày đầu tháng hiện tại: ngày tương lai không kéo tụt Tỷ lệ TB
+    monkeypatch.setattr("may_chu.tuyen_duong.thoi_quen.ngay_hom_nay_vn", lambda: date(2026, 2, 1))
+    tk_dau_thang = client.get("/api/thoi-quen/thong-ke?pham_vi=thang&thang=2026-02").json()
+    assert tk_dau_thang["tong_quan"]["ty_le_trung_binh"] == 100.0
+    assert tk_dau_thang["theo_ngay"][0]["la_tuong_lai"] is False
+    assert tk_dau_thang["theo_ngay"][1]["la_tuong_lai"] is True
+    assert tk_dau_thang["theo_ngay"][1]["ty_le_phan_tram"] is None
+
+
+def test_chuoi_thoi_quen_qua_giao_thua():
+    ngay_lien_tiep = [
+        date(2026, 12, 30),
+        date(2026, 12, 31),
+        date(2027, 1, 1),
+    ]
+    assert tinh_chuoi_tu_ngay(ngay_lien_tiep, date(2027, 1, 1)) == (3, 3)
+
+
+def test_nhac_nho_lap_hang_thang_qua_nam_va_nam_nhuan():
+    moc_2026 = datetime(2026, 12, 31, 9, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+    ke_2027_01 = lap_lich.tinh_thoi_gian_lap_ke_tiep(
+        moc_2026, "hang_thang", moc_2026, ngay_goc_ban_dau=31
+    )
+    assert ke_2027_01.date() == date(2027, 1, 31)
+
+    ke_2027_02 = lap_lich.tinh_thoi_gian_lap_ke_tiep(
+        ke_2027_01, "hang_thang", ke_2027_01, ngay_goc_ban_dau=31
+    )
+    assert ke_2027_02.date() == date(2027, 2, 28)
+
+    # Năm nhuận 2028
+    moc_2028 = datetime(2028, 1, 31, 9, 0, tzinfo=cau_hinh.MUI_GIO_VN)
+    ke_2028_02 = lap_lich.tinh_thoi_gian_lap_ke_tiep(
+        moc_2028, "hang_thang", moc_2028, ngay_goc_ban_dau=31
+    )
+    assert ke_2028_02.date() == date(2028, 2, 29)

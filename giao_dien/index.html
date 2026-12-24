@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-version" content="2026.12.24.4" />
+  <meta name="app-version" content="2026.12.24.5" />
   <meta name="theme-color" content="#1A1AFF" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -635,27 +635,53 @@
           </div>
 
           <div id="tk-panel-thoi-quen">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="text-sm font-bold text-slate-800">Tiến độ thói quen</h2>
-                <p id="tk-khoang-ngay" class="text-[11px] text-slate-500"></p>
-              </div>
+            <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm font-bold text-slate-800">Tiến độ thói quen</h2>
               <div class="flex gap-1.5">
                 <button
                   type="button"
                   data-pham-vi="tuan"
                   class="nut-pham-vi-tk rounded-lg bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white"
                 >
-                  Tuần (7 ngày)
+                  Theo tuần
                 </button>
                 <button
                   type="button"
                   data-pham-vi="thang"
                   class="nut-pham-vi-tk rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600"
                 >
-                  Tháng (30 ngày)
+                  Theo tháng
                 </button>
               </div>
+            </div>
+
+            <div class="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-chu_dao-100 bg-white px-3 py-2 shadow-sm text-xs">
+              <div class="flex min-w-0 items-center gap-1.5">
+                <button
+                  id="tk-ky-truoc"
+                  type="button"
+                  aria-label="Kỳ trước"
+                  class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 transition hover:bg-chu_dao-50 hover:text-chu_dao-700"
+                >
+                  ◀
+                </button>
+                <span id="tk-khoang-ngay" class="truncate font-semibold text-slate-800 tabular-nums"></span>
+                <button
+                  id="tk-ky-sau"
+                  type="button"
+                  aria-label="Kỳ sau"
+                  class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 transition hover:bg-chu_dao-50 hover:text-chu_dao-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  ▶
+                </button>
+              </div>
+              <button
+                id="tk-ve-hien-tai"
+                type="button"
+                class="hidden shrink-0 rounded-lg bg-chu_dao-50 px-2 py-0.5 text-[11px] font-semibold text-chu_dao-600 hover:bg-chu_dao-100"
+              >
+                Hiện tại
+              </button>
             </div>
 
             <div class="mb-4 grid grid-cols-3 gap-2">
@@ -703,12 +729,37 @@
 
           <div id="tk-panel-chi-tieu" class="hidden space-y-4 pb-24 lg:pb-4">
             <div class="rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
-              <div class="flex items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p id="ct-thang-hien-tai" class="text-[11px] font-medium text-slate-500">Tháng hiện tại</p>
-                  <div class="mt-0.5 flex flex-wrap items-baseline gap-1">
-                    <span id="ct-tong-thang" class="text-lg font-bold text-slate-800">0đ</span>
-                    <span id="ct-han-muc" class="text-xs text-slate-500">/ 3.000.000đ</span>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      id="ct-thang-truoc"
+                      type="button"
+                      aria-label="Tháng trước"
+                      class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-[10px] font-bold text-slate-600 hover:bg-chu_dao-50"
+                    >
+                      ◀
+                    </button>
+                    <p id="ct-thang-hien-tai" class="text-xs font-semibold text-slate-700 tabular-nums">Tháng hiện tại</p>
+                    <button
+                      id="ct-thang-sau"
+                      type="button"
+                      aria-label="Tháng sau"
+                      class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-[10px] font-bold text-slate-600 hover:bg-chu_dao-50"
+                    >
+                      ▶
+                    </button>
+                    <button
+                      id="ct-ve-thang-nay"
+                      type="button"
+                      class="hidden rounded-md bg-chu_dao-50 px-2 py-0.5 text-[10px] font-semibold text-chu_dao-600 hover:bg-chu_dao-100"
+                    >
+                      Tháng này
+                    </button>
+                  </div>
+                  <div class="mt-1 flex flex-wrap items-baseline gap-1">
+                    <span id="ct-tong-thang" class="text-lg font-bold text-slate-800 tabular-nums">0đ</span>
+                    <span id="ct-han-muc" class="text-xs text-slate-500 tabular-nums">/ 3.000.000đ</span>
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5">

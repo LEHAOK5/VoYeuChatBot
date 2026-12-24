@@ -1,6 +1,8 @@
 """Tuyến đường quản lý thói quen & check-in hằng ngày."""
 
-from typing import Literal
+from datetime import date
+import re
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -31,14 +33,31 @@ def danh_sach_thoi_quen(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
     return kho.lay_thoi_quen(ngay_kiem_tra=ngay_hom_nay_vn(), chi_dang_hoat_dong=True)
 
 
+_MAU_THANG_NAM = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
 @router.get("/thong-ke", response_model=ThongKeThoiQuenPhanHoi)
 def thong_ke_tien_do_thoi_quen(
     pham_vi: Literal["tuan", "thang"] = Query(default="tuan"),
+    thang: Optional[str] = Query(default=None),
+    ngay_tham_chieu: Optional[date] = Query(default=None),
     kho: KhoDuLieu = Depends(lay_kho_du_lieu),
 ):
-    """Thống kê tỷ lệ hoàn thành thói quen theo tuần (7 ngày) hoặc tháng (30 ngày)."""
+    """Thống kê tỷ lệ hoàn thành thói quen theo tuần (Thứ 2–CN) hoặc tháng (01–cuối tháng)."""
+    thang_hop_le: Optional[str] = None
+    if thang is not None:
+        sach = thang.strip()
+        if not _MAU_THANG_NAM.match(sach):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Tham số tháng phải đúng định dạng YYYY-MM.",
+            )
+        thang_hop_le = sach
+
     hom_nay = ngay_hom_nay_vn()
-    tu_ngay, den_ngay, _ = tinh_khoang_ngay_thong_ke(pham_vi, hom_nay)
+    tu_ngay, den_ngay, _ = tinh_khoang_ngay_thong_ke(
+        pham_vi, hom_nay, thang=thang_hop_le, ngay_tham_chieu=ngay_tham_chieu
+    )
     ds_thoi_quen, ds_nhat_ky = kho.lay_du_lieu_thong_ke_thoi_quen(
         ngay_kiem_tra=hom_nay, tu_ngay=tu_ngay, den_ngay=den_ngay
     )
@@ -47,6 +66,8 @@ def thong_ke_tien_do_thoi_quen(
         danh_sach_nhat_ky=ds_nhat_ky,
         pham_vi=pham_vi,
         ngay_moc=hom_nay,
+        thang=thang_hop_le,
+        ngay_tham_chieu=ngay_tham_chieu,
     )
 
 

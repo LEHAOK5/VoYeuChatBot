@@ -12,6 +12,7 @@ from may_chu.cau_hinh import (
 )
 from may_chu.dich_vu.gui_thong_bao import gui_web_push_hang_loat
 from may_chu.dich_vu.ke_hoach_helper import chuan_hoa_ngay_muc_tieu
+from may_chu.dich_vu.lich_chinh_thong import cong_thang_lich
 from may_chu.dich_vu.thoi_tiet import (
     lay_du_lieu_thoi_tiet,
     phan_tich_du_bao_ca_ngay,
@@ -22,12 +23,9 @@ from may_chu.dich_vu.xu_ly_ai import tao_tong_ket_cuoi_ngay_ai
 from may_chu.ket_noi_csdl import KhoDuLieu
 
 
-def _cong_mot_thang(thoi_diem: datetime) -> datetime:
-    thang_moi = thoi_diem.month + 1
-    nam_moi = thoi_diem.year + (thang_moi - 1) // 12
-    thang_moi = ((thang_moi - 1) % 12) + 1
-    ngay_toi_da = calendar.monthrange(nam_moi, thang_moi)[1]
-    return thoi_diem.replace(year=nam_moi, month=thang_moi, day=min(thoi_diem.day, ngay_toi_da))
+def _cong_mot_thang(thoi_diem: datetime, ngay_uu_tien: Optional[int] = None) -> datetime:
+    ngay_moi = cong_thang_lich(thoi_diem.date(), 1, ngay_uu_tien=ngay_uu_tien)
+    return thoi_diem.replace(year=ngay_moi.year, month=ngay_moi.month, day=ngay_moi.day)
 
 
 def tinh_thoi_gian_lap_ke_tiep(
@@ -50,9 +48,7 @@ def tinh_thoi_gian_lap_ke_tiep(
         elif quy_tac_lap == "hang_tuan":
             ke_tiep = ke_tiep + timedelta(days=7)
         else:
-            ke_tiep = _cong_mot_thang(ke_tiep)
-            ngay_toi_da = calendar.monthrange(ke_tiep.year, ke_tiep.month)[1]
-            ke_tiep = ke_tiep.replace(day=min(ngay_mong_muon, ngay_toi_da))
+            ke_tiep = _cong_mot_thang(ke_tiep, ngay_uu_tien=ngay_mong_muon)
 
         if ke_tiep > moc:
             return ke_tiep

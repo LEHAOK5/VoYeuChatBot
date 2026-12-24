@@ -31,7 +31,39 @@ export function khoiTaoThongKeUI({
   const canvasXuHuong = document.getElementById("bieu-do-xu-huong");
   const canvasThoiQuen = document.getElementById("bieu-do-thoi-quen");
 
+  const kyTruocEl = document.getElementById("tk-ky-truoc");
+  const kySauEl = document.getElementById("tk-ky-sau");
+  const veHienTaiEl = document.getElementById("tk-ve-hien-tai");
+
+  function homNayVNIso() {
+    return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  function thuHaiTuanIso(iso) {
+    const [n, t, ng] = iso.split("-").map(Number);
+    const dt = new Date(Date.UTC(n, t - 1, ng));
+    const lech = (dt.getUTCDay() + 6) % 7;
+    dt.setUTCDate(dt.getUTCDate() - lech);
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function congNgayIso(iso, soNgay) {
+    const [n, t, ng] = iso.split("-").map(Number);
+    const dt = new Date(Date.UTC(n, t - 1, ng + soNgay));
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function congThangStr(thangNam, buoc) {
+    const [n, t] = thangNam.split("-").map(Number);
+    const tong = n * 12 + (t - 1) + buoc;
+    const namMoi = Math.floor(tong / 12);
+    const thangMoi = (tong % 12) + 1;
+    return `${namMoi}-${String(thangMoi).padStart(2, "0")}`;
+  }
+
   let phamViHienTai = "tuan";
+  let ngayThamChieuTuan = homNayVNIso();
+  let thangDangXem = homNayVNIso().slice(0, 7);
   let chartXuHuong = null;
   let chartThoiQuen = null;
   let duLieuGanNhat = null;
@@ -70,9 +102,15 @@ export function khoiTaoThongKeUI({
   function veBieuDoXuHuong(theoNgay) {
     if (!canvasXuHuong || typeof window.Chart !== "function") return;
     const nhan = theoNgay.map((d) => d.nhan_ngay);
-    const giaTri = theoNgay.map((d) => d.ty_le_phan_tram);
+    const giaTri = theoNgay.map((d) =>
+      d.la_tuong_lai || d.ty_le_phan_tram === null ? null : d.ty_le_phan_tram
+    );
+    const homNayIso = homNayVNIso();
     const mau = layMauGiaoDien();
-    const mauCot = giaTri.map((_, idx) => (idx === giaTri.length - 1 ? mau.cotHomNay : mau.cotCu));
+    const mauCot = theoNgay.map((d) =>
+      d.ngay_iso === homNayIso ? mau.cotHomNay : mau.cotCu
+    );
+    const maxTicks = theoNgay.length > 10 ? 10 : 7;
 
     if (chartXuHuong) {
       chartXuHuong.data.labels = nhan;
@@ -81,6 +119,7 @@ export function khoiTaoThongKeUI({
       chartXuHuong.options.scales.y.ticks.color = mau.chu;
       chartXuHuong.options.scales.y.grid.color = mau.luoi;
       chartXuHuong.options.scales.x.ticks.color = mau.chu;
+      chartXuHuong.options.scales.x.ticks.maxTicksLimit = maxTicks;
       chartXuHuong.update();
       chartXuHuong.resize();
       return;
@@ -210,9 +249,29 @@ export function khoiTaoThongKeUI({
     });
   }
 
+  function capNhatNutDieuHuongKy() {
+    const homNay = homNayVNIso();
+    const laKyHienTai =
+      phamViHienTai === "thang"
+        ? thangDangXem >= homNay.slice(0, 7)
+        : thuHaiTuanIso(ngayThamChieuTuan) >= thuHaiTuanIso(homNay);
+    if (kySauEl) {
+      kySauEl.disabled = laKyHienTai;
+    }
+    if (veHienTaiEl) {
+      veHienTaiEl.classList.toggle("hidden", laKyHienTai);
+    }
+  }
+
   async function taiThongKe() {
+    capNhatNutDieuHuongKy();
     try {
-      const duLieu = await layThongKeThoiQuen(phamViHienTai);
+      const duLieu = await layThongKeThoiQuen(
+        phamViHienTai,
+        phamViHienTai === "thang"
+          ? { thang: thangDangXem }
+          : { ngayThamChieu: ngayThamChieuTuan }
+      );
       duLieuGanNhat = duLieu;
       const tq = duLieu.tong_quan || {};
 
@@ -289,8 +348,43 @@ export function khoiTaoThongKeUI({
     });
   });
 
+  if (kyTruocEl) {
+    kyTruocEl.addEventListener("click", async () => {
+      if (phamViHienTai === "thang") {
+        thangDangXem = congThangStr(thangDangXem, -1);
+      } else {
+        ngayThamChieuTuan = congNgayIso(ngayThamChieuTuan, -7);
+      }
+      await taiThongKe();
+    });
+  }
+
+  if (kySauEl) {
+    kySauEl.addEventListener("click", async () => {
+      const homNay = homNayVNIso();
+      if (phamViHienTai === "thang") {
+        if (thangDangXem >= homNay.slice(0, 7)) return;
+        thangDangXem = congThangStr(thangDangXem, 1);
+      } else {
+        if (thuHaiTuanIso(ngayThamChieuTuan) >= thuHaiTuanIso(homNay)) return;
+        ngayThamChieuTuan = congNgayIso(ngayThamChieuTuan, 7);
+      }
+      await taiThongKe();
+    });
+  }
+
+  if (veHienTaiEl) {
+    veHienTaiEl.addEventListener("click", async () => {
+      const homNay = homNayVNIso();
+      ngayThamChieuTuan = homNay;
+      thangDangXem = homNay.slice(0, 7);
+      await taiThongKe();
+    });
+  }
+
   capNhatNutMucTk();
   capNhatNutPhamVi();
+  capNhatNutDieuHuongKy();
 
   return {
     taiThongKe: async () => {

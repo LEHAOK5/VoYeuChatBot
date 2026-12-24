@@ -90,7 +90,8 @@ class ThongKeNgay(BaseModel):
     ngay_iso: str
     nhan_ngay: str
     so_hoan_thanh: int
-    ty_le_phan_tram: float
+    ty_le_phan_tram: Optional[float] = None
+    la_tuong_lai: bool = False
 
 
 class ThongKeTungThoiQuen(BaseModel):

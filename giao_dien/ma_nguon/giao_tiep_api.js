@@ -163,8 +163,11 @@ export function xoaKeHoach(ma) {
   });
 }
 
-export function layThongKeThoiQuen(phamVi = "tuan") {
-  return goiApi(`/api/thoi-quen/thong-ke?pham_vi=${encodeURIComponent(phamVi)}`);
+export function layThongKeThoiQuen(phamVi = "tuan", { thang = null, ngayThamChieu = null } = {}) {
+  const thamSo = new URLSearchParams({ pham_vi: phamVi });
+  if (thang) thamSo.set("thang", thang);
+  if (ngayThamChieu) thamSo.set("ngay_tham_chieu", ngayThamChieu);
+  return goiApi(`/api/thoi-quen/thong-ke?${thamSo.toString()}`);
 }
 
 export function layKhoaCongKhaiThongBao() {

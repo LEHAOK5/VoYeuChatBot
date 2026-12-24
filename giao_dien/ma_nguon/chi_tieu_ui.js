@@ -55,6 +55,9 @@ export function khoiTaoChiTieuUI({
   khiCapNhatChiTieu,
 } = {}) {
   const khungThang = document.getElementById("ct-thang-hien-tai");
+  const nutThangTruoc = document.getElementById("ct-thang-truoc");
+  const nutThangSau = document.getElementById("ct-thang-sau");
+  const nutVeThangNay = document.getElementById("ct-ve-thang-nay");
   const badgeTyLe = document.getElementById("ct-ty-le-badge");
   const nhanTongThang = document.getElementById("ct-tong-thang");
   const nhanHanMuc = document.getElementById("ct-han-muc");
@@ -98,6 +101,16 @@ export function khoiTaoChiTieuUI({
   function homNayVN() {
     return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
   }
+
+  function congThangStr(thangNam, buoc) {
+    const [n, t] = thangNam.split("-").map(Number);
+    const tong = n * 12 + (t - 1) + buoc;
+    const namMoi = Math.floor(tong / 12);
+    const thangMoi = (tong % 12) + 1;
+    return `${namMoi}-${String(thangMoi).padStart(2, "0")}`;
+  }
+
+  let thangDangXem = homNayVN().slice(0, 7);
 
   if (inputNgayChi && !inputNgayChi.value) {
     inputNgayChi.value = homNayVN();
@@ -351,8 +364,13 @@ export function khoiTaoChiTieuUI({
   function veTongQuan(duLieu) {
     duLieuGanNhat = duLieu;
     const tyLe = Number(duLieu.ty_le_phan_tram || 0);
+    const thangHienTaiVN = homNayVN().slice(0, 7);
+    const [namStr, thangStr] = String(duLieu.thang_nam || thangDangXem).split("-");
 
-    if (khungThang) khungThang.textContent = `Tháng ${duLieu.thang_nam}`;
+    if (khungThang) khungThang.textContent = `Tháng ${thangStr}/${namStr}`;
+    if (nutVeThangNay) {
+      nutVeThangNay.classList.toggle("hidden", duLieu.thang_nam === thangHienTaiVN);
+    }
     if (nhanTongThang) nhanTongThang.textContent = dinhDangTienVND(duLieu.tong_thang_nay);
     if (nhanHanMuc) nhanHanMuc.textContent = `/ ${dinhDangTienVND(duLieu.han_muc_thang)}`;
     if (nhanHomNay) nhanHomNay.textContent = dinhDangTienVND(duLieu.tong_hom_nay);
@@ -580,7 +598,7 @@ export function khoiTaoChiTieuUI({
   async function taiChiTieu() {
     try {
       const [duLieu, dsDinhKy] = await Promise.all([
-        layThongKeChiTieu(),
+        layThongKeChiTieu(thangDangXem),
         layDanhSachChiTieuDinhKy().catch(() => []),
       ]);
       veTongQuan(duLieu);
@@ -591,6 +609,25 @@ export function khoiTaoChiTieuUI({
     } catch (loi) {
       if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
     }
+  }
+
+  if (nutThangTruoc) {
+    nutThangTruoc.addEventListener("click", async () => {
+      thangDangXem = congThangStr(thangDangXem, -1);
+      await taiChiTieu();
+    });
+  }
+  if (nutThangSau) {
+    nutThangSau.addEventListener("click", async () => {
+      thangDangXem = congThangStr(thangDangXem, 1);
+      await taiChiTieu();
+    });
+  }
+  if (nutVeThangNay) {
+    nutVeThangNay.addEventListener("click", async () => {
+      thangDangXem = homNayVN().slice(0, 7);
+      await taiChiTieu();
+    });
   }
 
   if (nutXuatCsv) {
