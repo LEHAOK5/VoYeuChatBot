@@ -7,13 +7,22 @@ import {
   timDiaDiemThoiTiet,
 } from "./giao_tiep_api.js";
 
-export function khoiTaoThoiTietUI({ khiCoLoi, khiCanThongBao, khiCoTinMoi }) {
+export function khoiTaoThoiTietUI({ khiCoLoi, khiCanThongBao, khiCoTinMoi, khiCapNhatThoiTiet }) {
   const nutBatEl = document.getElementById("cd-bat-thoi-tiet");
+  const nutMoRongEl = document.getElementById("cd-mo-rong-vi-tri");
+  const khungChinhEl = document.getElementById("cd-khung-chinh-vi-tri");
   const chonKhuVucEl = document.getElementById("cd-chon-khu-vuc");
   const nutLayGpsEl = document.getElementById("cd-lay-gps");
   const nhapDiaDiemEl = document.getElementById("cd-nhap-dia-diem");
   const nutTimDiaDiemEl = document.getElementById("cd-tim-dia-diem");
   const tomTatEl = document.getElementById("cd-tom-tat-thoi-tiet");
+
+  if (nutMoRongEl && khungChinhEl) {
+    nutMoRongEl.addEventListener("click", () => {
+      const dangAn = khungChinhEl.classList.toggle("hidden");
+      nutMoRongEl.textContent = dangAn ? "Đổi nơi" : "Thu gọn";
+    });
+  }
 
   let viTriHienTai = {
     vi_do: 10.8231,
@@ -57,6 +66,9 @@ export function khoiTaoThoiTietUI({ khiCoLoi, khiCanThongBao, khiCoTinMoi }) {
   }
 
   function hienTomTatThoiTiet(duLieu) {
+    if (typeof khiCapNhatThoiTiet === "function") {
+      khiCapNhatThoiTiet(duLieu);
+    }
     if (!tomTatEl) return;
     const ten = duLieu?.vi_tri?.ten_vi_tri || viTriHienTai.ten_vi_tri || "Khu vực hiện tại";
     const caNgay = duLieu?.ca_ngay;

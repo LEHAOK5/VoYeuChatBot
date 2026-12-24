@@ -3,11 +3,22 @@
 import { khoiTaoChiTieuUI } from "./chi_tieu_ui.js";
 import { layThongKeThoiQuen } from "./giao_tiep_api.js";
 
-export function khoiTaoThongKeUI({ khiCoLoi }) {
+export function khoiTaoThongKeUI({
+  khiCoLoi,
+  khiMoSheet,
+  khiNhoVoYeu,
+  khiCapNhatChiTieu,
+  khiChuyenMucCon,
+}) {
   const cacNutMucTk = document.querySelectorAll(".nut-muc-tk");
   const panelThoiQuen = document.getElementById("tk-panel-thoi-quen");
   const panelChiTieu = document.getElementById("tk-panel-chi-tieu");
-  const chiTieuUI = khoiTaoChiTieuUI({ khiCoLoi });
+  const chiTieuUI = khoiTaoChiTieuUI({
+    khiCoLoi,
+    khiMoSheet,
+    khiNhoVoYeu,
+    khiCapNhatChiTieu,
+  });
   let mucDangChon = "thoi-quen";
 
   const cacNutPhamVi = document.querySelectorAll(".nut-pham-vi-tk");
@@ -225,25 +236,33 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
     cacNutMucTk.forEach((nut) => {
       const dangChon = nut.dataset.mucTk === mucDangChon;
       nut.className = dangChon
-        ? "nut-muc-tk flex-1 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white transition"
-        : "nut-muc-tk flex-1 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100";
+        ? "nut-muc-tk flex-1 rounded-xl bg-chu_dao-600 px-3 py-2 text-xs font-semibold text-white transition"
+        : "nut-muc-tk flex-1 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100";
     });
     if (panelThoiQuen) panelThoiQuen.classList.toggle("hidden", mucDangChon !== "thoi-quen");
     if (panelChiTieu) panelChiTieu.classList.toggle("hidden", mucDangChon !== "chi-tieu");
+    if (typeof khiChuyenMucCon === "function") {
+      khiChuyenMucCon(mucDangChon);
+    }
+  }
+
+  async function chuyenMucCon(mucMoi) {
+    const mucHopLe = mucMoi === "chi-tieu" ? "chi-tieu" : "thoi-quen";
+    mucDangChon = mucHopLe;
+    capNhatNutMucTk();
+    if (mucDangChon === "chi-tieu") {
+      await chiTieuUI.taiChiTieu();
+      chiTieuUI.veLaiBieuDo();
+    } else {
+      await taiThongKe();
+    }
   }
 
   cacNutMucTk.forEach((nut) => {
     nut.addEventListener("click", async () => {
       const mucMoi = nut.dataset.mucTk || "thoi-quen";
       if (mucMoi === mucDangChon) return;
-      mucDangChon = mucMoi;
-      capNhatNutMucTk();
-      if (mucDangChon === "chi-tieu") {
-        await chiTieuUI.taiChiTieu();
-        chiTieuUI.veLaiBieuDo();
-      } else {
-        await taiThongKe();
-      }
+      await chuyenMucCon(mucMoi);
     });
   });
 
@@ -271,5 +290,7 @@ export function khoiTaoThongKeUI({ khiCoLoi }) {
     taiThongKe: async () => {
       await Promise.all([taiThongKe(), chiTieuUI.taiChiTieu()]);
     },
+    chuyenMucCon,
+    layMucDangChon: () => mucDangChon,
   };
 }

@@ -52,7 +52,7 @@ function sangDatetimeLocalVN(isoString) {
   }
 }
 
-export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
+export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) {
   const danhSachEl = document.getElementById("danh-sach-tin-nhan");
   const dangTraLoiEl = document.getElementById("trang-thai-dang-tra-loi");
   const formEl = document.getElementById("bieu-mau-chat");
@@ -61,6 +61,9 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
   const nutMicroEl = document.getElementById("nut-micro");
   const trangThaiGhiAmEl = document.getElementById("trang-thai-ghi-am");
   const cacNutGoiY = document.querySelectorAll(".nut-goi-y");
+  const nutMenuNhanhEl = document.getElementById("nut-menu-nhanh-chat");
+  const menuNhanhEl = document.getElementById("menu-nhanh-chat");
+  const cacNutMenuNhanh = document.querySelectorAll(".nut-menu-nhanh-chat");
 
   const nutChonAnhEl = document.getElementById("nut-chon-anh");
   const inputAnhEl = document.getElementById("nhap-anh-chat");
@@ -117,6 +120,58 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
     nutXoaAnhEl.addEventListener("click", () => datAnhDangCho(null));
   }
 
+  function dongMenuNhanh() {
+    if (menuNhanhEl) menuNhanhEl.classList.add("hidden");
+  }
+
+  if (nutMenuNhanhEl && menuNhanhEl) {
+    nutMenuNhanhEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      menuNhanhEl.classList.toggle("hidden");
+    });
+    document.addEventListener("click", (e) => {
+      if (!menuNhanhEl.contains(e.target) && e.target !== nutMenuNhanhEl) {
+        dongMenuNhanh();
+      }
+    });
+  }
+
+  function dienGoiY(vanBan, tuDongGui = false) {
+    if (!inputEl) return;
+    inputEl.value = vanBan || "";
+    inputEl.dispatchEvent(new Event("input"));
+    if (tuDongGui && formEl) {
+      formEl.requestSubmit();
+    } else {
+      inputEl.focus();
+    }
+  }
+
+  const MAU_DIEN_SAN = {
+    nhac_nho: "Nhắc anh lúc ",
+    chi_tieu: "Hôm nay anh chi ",
+    ke_hoach: "Thêm kế hoạch hôm nay: ",
+    thoi_quen: "Hôm nay anh đã hoàn thành ",
+  };
+
+  cacNutMenuNhanh.forEach((nut) => {
+    nut.addEventListener("click", () => {
+      const loai = nut.dataset.hanhDongChat;
+      dongMenuNhanh();
+      if (loai === "anh") {
+        if (inputAnhEl) inputAnhEl.click();
+        return;
+      }
+      if (loai === "thoi_tiet") {
+        dienGoiY("Thời tiết hôm nay thế nào em?", true);
+        return;
+      }
+      if (MAU_DIEN_SAN[loai]) {
+        dienGoiY(MAU_DIEN_SAN[loai], false);
+      }
+    });
+  });
+
   function taoTheNhacNho(muc) {
     const daSua = trangThaiTheCucBo.get(muc.ma) || {};
     let thoiGianHienTai = daSua.thoi_gian || muc.thoi_gian;
@@ -124,7 +179,7 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
 
     const the = document.createElement("div");
     the.className =
-      "mt-2 rounded-xl border border-chu_dao-200 bg-chu_dao-50/70 p-2.5 text-xs";
+      "mt-2 rounded-xl border border-chu_dao-200 border-l-4 border-l-chu_dao-600 bg-chu_dao-50/70 p-2.5 text-xs";
 
     const dongChinh = document.createElement("div");
     dongChinh.className = "flex items-start justify-between gap-2";
@@ -135,8 +190,12 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
     const tieuDeEl = document.createElement("p");
     tieuDeEl.className = daHuy
       ? "font-semibold text-slate-400 line-through"
-      : "font-semibold text-slate-800";
+      : "cursor-pointer font-semibold text-slate-800 hover:text-chu_dao-600";
     tieuDeEl.textContent = `⏰ ${muc.tieu_de}`;
+    if (!daHuy && typeof khiCanMoTab === "function") {
+      tieuDeEl.title = "Bấm để mở tab Nhắc nhở";
+      tieuDeEl.addEventListener("click", () => khiCanMoTab("nhac-nho"));
+    }
 
     const thoiGianEl = document.createElement("p");
     thoiGianEl.className = "mt-0.5 text-[11px] text-chu_dao-700 font-medium";
@@ -443,9 +502,9 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
     if (muc.loai === "ke_hoach") {
       const the = document.createElement("div");
       the.className =
-        "mt-2 flex items-center justify-between gap-2 rounded-xl border border-chu_dao-200 bg-chu_dao-50/70 px-2.5 py-2 text-xs";
+        "mt-2 flex items-center justify-between gap-2 rounded-xl border border-purple-200 border-l-4 border-l-purple-500 bg-purple-50/70 px-2.5 py-2 text-xs";
       const nhan = document.createElement("span");
-      nhan.className = "font-medium text-slate-800";
+      nhan.className = "cursor-pointer font-medium text-slate-800 hover:text-chu_dao-600";
       const khung =
         muc.gio_bat_dau && muc.gio_ket_thuc
           ? ` (${muc.gio_bat_dau}–${muc.gio_ket_thuc})`
@@ -453,6 +512,9 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
             ? ` (từ ${muc.gio_bat_dau})`
             : "";
       nhan.textContent = `📋 Kế hoạch: ${muc.tieu_de}${khung}`;
+      if (typeof khiCanMoTab === "function") {
+        nhan.addEventListener("click", () => khiCanMoTab("ke-hoach"));
+      }
       const badge = document.createElement("span");
       badge.className = "shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700";
       badge.textContent = "Đã thêm";
@@ -462,10 +524,13 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
     if (muc.loai === "thoi_quen") {
       const the = document.createElement("div");
       the.className =
-        "mt-2 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs";
+        "mt-2 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 border-l-4 border-l-emerald-500 bg-emerald-50 px-2.5 py-2 text-xs";
       const nhan = document.createElement("span");
-      nhan.className = "font-medium text-emerald-700";
+      nhan.className = "cursor-pointer font-medium text-emerald-700";
       nhan.textContent = `🔥 Thói quen: ${muc.tieu_de} (Chuỗi ${muc.chuoi_hien_tai} ngày)`;
+      if (typeof khiCanMoTab === "function") {
+        nhan.addEventListener("click", () => khiCanMoTab("thoi-quen"));
+      }
       the.appendChild(nhan);
       return the;
     }
@@ -483,7 +548,7 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
 
     const the = document.createElement("div");
     the.className =
-      "mt-2 rounded-xl border border-chu_dao-200 bg-chu_dao-50/70 px-2.5 py-2 text-xs";
+      "mt-2 rounded-xl border border-orange-200 border-l-4 border-l-orange-500 bg-orange-50/70 px-2.5 py-2 text-xs";
 
     const hangTren = document.createElement("div");
     hangTren.className = "flex items-start justify-between gap-2";
@@ -491,7 +556,11 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
     const benTrai = document.createElement("div");
     benTrai.className = "min-w-0 flex-1";
     const tieuDe = document.createElement("p");
-    tieuDe.className = "font-semibold text-slate-800";
+    tieuDe.className = "cursor-pointer font-semibold text-slate-800 hover:text-chu_dao-600";
+    if (typeof khiCanMoTab === "function") {
+      tieuDe.title = "Bấm để xem Chi tiêu";
+      tieuDe.addEventListener("click", () => khiCanMoTab("thong-ke", { mucCon: "chi-tieu" }));
+    }
     const phu = document.createElement("p");
     phu.className = "mt-0.5 text-[11px] text-slate-500";
     benTrai.append(tieuDe, phu);
@@ -736,7 +805,7 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
       const ketQua = await guiTinNhanTroChuyen(sach, anhKem);
       await taiLichSu();
       if (ketQua.cap_nhat_du_lieu && typeof khiCoCapNhatDuLieu === "function") {
-        await khiCoCapNhatDuLieu();
+        await khiCoCapNhatDuLieu(ketQua.tin_nhan_tro_ly?.du_lieu_kem || []);
       }
     } catch (loi) {
       tinTam.remove();
@@ -776,5 +845,5 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi }) {
     });
   });
 
-  return { taiLichSu };
+  return { taiLichSu, dienGoiY };
 }

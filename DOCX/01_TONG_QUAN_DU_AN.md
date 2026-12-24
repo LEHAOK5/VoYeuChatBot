@@ -69,7 +69,7 @@ BotChatAi/
 ├── may_chu/
 │   ├── __init__.py                     # Đánh dấu package Python may_chu
 │   ├── bao_mat.py                      # Xác thực mã PIN cá nhân bằng JWT HS256 lưu trong HttpOnly Cookie
-│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.22.1") & múi giờ UTC+7
+│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.24.1") & múi giờ UTC+7
 │   ├── ket_noi_csdl.py                 # Lớp trừu tượng KhoDuLieu + 3 cài đặt: KhoPostgres, KhoSupabase, KhoTamCucBo
 │   ├── luoc_do.py                      # Các Pydantic BaseModel validate dữ liệu vào/ra cho toàn bộ API
 │   ├── ung_dung.py                     # Khởi tạo FastAPI app, gắn 9 router, /api/suc-khoe & static cục bộ
@@ -101,6 +101,7 @@ BotChatAi/
 │   ├── kieu_dang/
 │   │   └── tuy_chinh.css               # CSS tùy biến bổ sung cho Tailwind: Dark Mode (#0F172A), cuộn mượt, ẩn thanh cuộn
 │   └── ma_nguon/
+│       ├── bottom_sheet.js             # Quản lý Bottom Sheet (Mobile) / Modal gọn (Desktop) cho các form thêm mới
 │       ├── chi_tieu_ui.js              # UI Sub-tab Chi tiêu (ngân sách, Chart.js doughnut, danh mục, + Ghi nhanh, Sửa/Xóa)
 │       ├── chuong_bao.js               # Tổng hợp 3 kiểu chuông bằng Web Audio API & điều khiển rung điện thoại
 │       ├── dang_ky_thong_bao.js        # Đăng ký Service Worker/VAPID, quét định kỳ 20s, setTimeout đúng giây & trạng thái Cron
@@ -108,11 +109,13 @@ BotChatAi/
 │       ├── giao_tiep_api.js            # Tầng gọi fetch API tập trung (credentials: include, xử lý lỗi 401/JSON)
 │       ├── giong_noi.js                # Tích hợp Web Speech API (vi-VN) cho nút Micro nhập giọng nói
 │       ├── hinh_anh.js                 # Đọc và nén ảnh <=1280px JPEG ngay trên trình duyệt trước khi gửi Vision
+│       ├── huong_dan_nhanh.js          # Modal hướng dẫn nhanh 30 giây hiển thị 1 lần đầu & mở lại từ Cài đặt
 │       ├── ke_hoach_ui.js              # UI tab Kế hoạch (điều hướng ◀/▶, khung giờ, dời khi khác, Optimistic UI)
-│       ├── khung_chat.js               # UI khung chat, render Action Cards (nhắc nhở, kế hoạch, thói quen) & preview ảnh
+│       ├── khung_chat.js               # UI khung chat, Menu + 6 ô nhanh, Action Cards viền màu & preview ảnh
 │       ├── thoi_tiet_ui.js             # UI Vị trí & Thời tiết trong Cài đặt (GPS, tìm tỉnh/huyện, đồng bộ tự động)
 │       ├── thong_ke_ui.js              # UI tab Thống kê vẽ biểu đồ Chart.js theo tuần/tháng & tự đổi màu Dark Mode
-│       └── ung_dung.js                 # Điểm điều phối chính: chuyển tab, đồng bộ 15s, kiểm tra phiên bản, CRUD Nhắc nhở & Thói quen
+│       ├── trang_thai_trong.js         # Thành phần trạng thái trống bấm được (+ Thêm mục đầu tiên & Nhờ Vợ yêu)
+│       └── ung_dung.js                 # Điểm điều phối chính: Today Strip, Badges, Bottom Sheet, đồng bộ 15s & CRUD
 └── kiem_thu/
     └── test_api_nen_tang.py            # Bộ kiểm thử tự động pytest (28 test cases) chạy trên KhoTamCucBo
 ```
@@ -143,7 +146,7 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 
 | Method | Đường dẫn | Tham số (Query / Body) | Mô tả ngắn & dữ liệu trả về |
 | --- | --- | --- | --- |
-| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.22.1`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/PIN |
+| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.24.1`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/PIN |
 | `GET` | `/api/xac-thuc/trang-thai` | Không | Trả về `{ yeu_cau_pin, da_dang_nhap }` |
 | `POST` | `/api/xac-thuc/dang-nhap` | Body: `{ ma_pin }` | Đối chiếu PIN, cấp JWT `phien_vo_yeu` vào HttpOnly Cookie (`30` ngày) |
 | `POST` | `/api/xac-thuc/dang-xuat` | Không | Xóa cookie phiên `phien_vo_yeu` |
@@ -221,16 +224,18 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 
 ## 6. Kiến trúc Frontend, PWA & Cron Job
 
-- **Bố cục 5 Tab responsive (`giao_dien/index.html` & `ung_dung.js`)**:
-  - Trên mobile hiển thị 5 tab dưới đáy màn hình (`Trò chuyện`, `Nhắc nhở`, `Thói quen`, `Kế hoạch`, `Thống kê`); trên desktop (`>= 1024px`) cố định cột trái `Trò chuyện` và cột phải chuyển giữa `Nhắc & Thói quen`, `Kế hoạch`, `Thống kê`.
-  - **Trò chuyện (`khung_chat.js`)**: Hàng chip gợi ý trượt ngang 1 dòng (`.cuon-ngang-an`), nhập text, đính kèm/nén ảnh (`hinh_anh.js` thu gọn `<= 1280px` JPEG), nút Micro giọng nói tiếng Việt (`giong_noi.js` dùng `SpeechRecognition` `vi-VN`).
+- **Bố cục 5 Tab responsive & Nâng cấp UX (`giao_dien/index.html`, `ung_dung.js`, `bottom_sheet.js`)**:
+  - Trên mobile hiển thị 5 tab dưới đáy màn hình (`Trò chuyện`, `Nhắc nhở`, `Thói quen`, `Kế hoạch`, `Thống kê`) kèm **badge đếm số** việc chờ; trên desktop (`>= 1024px`) cố định cột trái `Trò chuyện` và cột phải chuyển giữa `Nhắc & Thói quen`, `Kế hoạch`, `Thống kê`.
+  - **Today Strip (`#today-strip`)**: Dải tóm tắt 1 dòng trượt ngang trên đầu `Trò chuyện` gồm 4 viên thuốc bấm nhảy nhanh (`Thời tiết`, `Nhắc nhở`, `Kế hoạch x/y`, `Chi tiêu hôm nay`), có nút thu gọn/mở rộng.
+  - **Cơ chế "Xem trước – Thêm sau" (`bottom_sheet.js`)**: Ẩn form tạo mới dài khỏi luồng cuộn chính, mở bằng nút nổi **`+` (FAB)** trên mobile hoặc **`+ Thêm mới`** trên desktop; mỗi tab có 1 dòng phụ đề ngắn và **Actionable Empty State** (`+ Thêm mục đầu tiên` & `💬 Nhờ Vợ yêu giúp`).
+  - **Trò chuyện (`khung_chat.js`)**: Hàng chip gợi ý trượt ngang 1 dòng, nút **`+` mở bảng lưới 6 ô thao tác nhanh**, bong bóng typing `"Vợ yêu đang xem và ghi chú..."`, **Toast điều hướng `Xem ngay`** khi AI vừa lưu dữ liệu, đính kèm/nén ảnh (`hinh_anh.js`) và Micro tiếng Việt (`giong_noi.js`).
   - **Nhắc nhở (`ung_dung.js`)**: Lọc `Đang chờ` / `Tất cả` / `Đã xong`, hỗ trợ Optimistic UI, nút **`Sửa giờ`** mở form chỉnh nội dung + ngày giờ ngay trong thẻ.
   - **Thói quen (`ung_dung.js`)**: Check-in hằng ngày, hiển thị `Chuỗi` & `Kỷ lục`, nút `Xóa`.
-  - **Kế hoạch (`ke_hoach_ui.js`)**: 3 mục `Hôm nay` / `Tuần này` / `Tháng này`, thanh điều hướng **`◀` / `▶`** + nút quay nhanh `Hôm nay` để xem & tạo mục cho Hôm qua / Hôm nay / Ngày mai, ô nhập khung giờ tùy chọn (`Từ – Đến`), nút **`Dời khi khác`** chỉnh lại ngày/giờ (tự reset cờ nhắc).
-  - **Thống kê (`thong_ke_ui.js` & `chi_tieu_ui.js`)**: Gồm 2 mục con **`Thói quen` | `Chi tiêu`**. Mục `Thói quen` hiển thị 3 thẻ chỉ số + biểu đồ đường/cột Chart.js (`7 ngày` / `30 ngày`); mục `Chi tiêu` hiển thị thẻ ngân sách tháng (thanh tiến độ Xanh/Vàng/Đỏ + sửa hạn mức), biểu đồ tròn Chart.js phân bổ theo 7 danh mục, giao dịch gần đây (`[Sửa]`/`[Xóa]`) và form `+ Ghi nhanh`.
-  - **Header & Cài đặt (`⚙️`)**: Header tối giản (logo, tên **Vợ yêu**, chấm xanh `Đang hoạt động`, nút Chuông thông báo, nút Dark Mode, nút `⚙️`). Hộp thoại `⚙️` gom: chọn 3 kiểu chuông (`messenger`, `diu_nhe`, `bao_thuc`), Gửi thử push, **Báo giờ khi tắt app (24/7)** kèm nút `Chép mã Script`, Làm mới dữ liệu, Cài app PWA, Dark Mode, **Vị trí & Thời tiết** (`thoi_tiet_ui.js`: bật/tắt, dropdown, tìm tỉnh/huyện, `Lấy GPS`), và Khóa PIN.
+  - **Kế hoạch (`ke_hoach_ui.js`)**: 3 mục `Hôm nay` / `Tuần này` / `Tháng này`, thanh điều hướng **`◀` / `▶`** + nút quay nhanh `Hôm nay` để xem & tạo mục cho Hôm qua / Hôm nay / Ngày mai, nút **`Dời khi khác`** chỉnh lại ngày/giờ (tự reset cờ nhắc).
+  - **Thống kê (`thong_ke_ui.js` & `chi_tieu_ui.js`)**: Gồm 2 mục con **`📊 Thói quen` | `💰 Chi tiêu`**, hỗ trợ `moTabTheoTen("thong-ke", { mucCon: "chi-tieu" })` để nhảy thẳng từ Today Strip/Toast/Action Card.
+  - **Cài đặt 2 tầng (`⚙️`) & Hướng dẫn nhanh 30 giây (`huong_dan_nhanh.js`)**: Nhóm 1 (Dark Mode, 3 kiểu chuông, Vị trí & Thời tiết rút gọn 1 dòng + nút `Đổi nơi`, `Cách dùng nhanh`, `Cài ứng dụng PWA`); Nhóm 2 thu gọn trong `<details>` (`Thông báo đẩy`, `Báo giờ khi tắt app 24/7`, `Làm mới dữ liệu`, `Khóa PIN`). Modal hướng dẫn 30 giây hiện 1 lần đầu với 4 câu chat mẫu bấm thử trực tiếp.
 - **Action Cards & Dark Mode**:
-  - **Action Cards (`khung_chat.js`)**: Đọc mảng `tin_nhan.du_lieu_kem` để dựng thẻ tương tác ngay dưới tin nhắn trợ lý (`nhac_nho` có `[Sửa giờ]` / `[Hủy]` với nhãn `"Đã đặt"`; `ke_hoach` hiện `"Đã thêm"`; `thoi_quen` hiện chuỗi; `ke_hoach_hoi_tham` có 2 nút **`[Đã xong]`** và **`[Dời khi khác]`**).
+  - **Action Cards (`khung_chat.js`)**: Phân biệt bằng **viền trái 4px theo màu** (`nhac_nho` xanh dương, `ke_hoach` tím, `thoi_quen` xanh lá, `chi_tieu` cam), bấm vào tiêu đề để nhảy tới tab tương ứng và giữ nguyên các nút thao tác (`[Sửa giờ]`, `[Hủy]`, `[Đã xong]`, `[Dời khi khác]`, `[Sửa]`, `[Xóa]`).
   - **Dark Mode (`giao_dien_toi.js` + `tuy_chinh.css`)**: Thêm class `dark` trên `<html>`, lưu `localStorage("vo_yeu_dark_mode")`, đổi `meta[name="theme-color"]` giữa `#1A1AFF` (sáng) và `#0F172A` (tối), phát sự kiện `vo-yeu-doi-giao-dien` để Chart.js đổi màu trục/lưới.
 - **Web Push (VAPID) & Service Worker (`dang_ky_thong_bao.js` & `dich-vu-nen.js`)**:
   - Đăng ký `/dich-vu-nen.js` (`updateViaCache: "none"`), lấy VAPID Public Key từ `/api/thong-bao/khoa-cong-khai`, gọi `pushManager.subscribe` (tự phục hồi unsubscribe & đăng ký lại nếu lỗi kẹt) và gửi lên `/api/thong-bao/dang-ky`.
@@ -259,7 +264,7 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 
 - **Đã hoàn thiện & kiểm chứng**:
   - Toàn bộ 4 giai đoạn cốt lõi (PWA 5 tab, 7 bảng Supabase có RLS, Gemini Function Calling + Vision + giọng nói, Web Push VAPID kèm icon/badge Android & chuông Messenger, lập lịch tự động & cơ chế khóa PIN JWT).
-  - Các nâng cấp mở rộng: Sửa giờ inline ở danh sách Nhắc nhở, Action Cards tương tác trong chat, Dark Mode, biểu đồ Chart.js, Kế hoạch điều hướng `◀`/`▶` + khung giờ + nhắc mở màn / hỏi thăm `[Đã xong]` & `[Dời khi khác]` / nhắc gom 08:00 & 15:00, AI thời tiết Open-Meteo (bảng tọa độ 63 tỉnh VN + GPS + `06:00` sáng + nhắc sắp mưa), và giám sát nhịp tim Cron 24/7 + tự cập nhật phiên bản PWA.
+  - Các nâng cấp mở rộng: Sửa giờ inline ở danh sách Nhắc nhở, Action Cards viền màu tương tác trong chat, Dark Mode, biểu đồ Chart.js, Kế hoạch điều hướng `◀`/`▶` + khung giờ + nhắc mở màn / hỏi thăm `[Đã xong]` & `[Dời khi khác]` / nhắc gom 08:00 & 15:00, AI thời tiết Open-Meteo (bảng tọa độ 63 tỉnh VN + GPS + `06:00` sáng + nhắc sắp mưa), Ghi chép chi tiêu & sub-tab Thống kê Chi tiêu, và đợt nâng cấp UX 5 hạng mục (Today Strip, Nav Badges, Bottom Sheet `+`, Menu `+` chat + Toast, Cài đặt 2 tầng, Actionable Empty State & Hướng dẫn nhanh 30s).
   - Bộ kiểm thử tự động `pytest kiem_thu/test_api_nen_tang.py` có **28 test cases** chạy qua hoàn toàn trên `KhoTamCucBo`.
 - **Lưu ý / Phần đang chủ động giữ cấu hình hoặc phụ thuộc dịch vụ ngoài**:
   - **`MA_PIN_CA_NHAN` hiện chưa bật trên Vercel**: theo yêu cầu trước đó của chủ dự án, khóa PIN tạm giữ trống để dùng nhanh trong giai đoạn hoàn thiện; khi công khai lâu dài nên đặt giá trị cho `MA_PIN_CA_NHAN` trên Vercel Environment Variables (cũng giúp API `/api/thong-bao/trang-thai-cron` chỉ trả khóa `CRON_SECRET` sau khi đã xác thực PIN).

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-version" content="2026.12.22.2" />
+  <meta name="app-version" content="2026.12.24.1" />
   <meta name="theme-color" content="#1A1AFF" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -128,10 +128,73 @@
       role="status"
     ></div>
 
+    <!-- Toast điều hướng nhanh khi AI hoặc thao tác vừa lưu dữ liệu -->
+    <div
+      id="toast-dieu-huong"
+      class="pointer-events-none fixed inset-x-0 top-14 z-40 hidden justify-center px-4"
+      role="status"
+    >
+      <div class="pointer-events-auto flex items-center gap-2.5 rounded-full border border-chu_dao-200 bg-white/95 px-3.5 py-2 text-xs font-medium text-slate-800 shadow-lg backdrop-blur">
+        <span id="toast-dieu-huong-text" class="truncate">Đã lưu dữ liệu</span>
+        <button
+          id="toast-dieu-huong-nut"
+          type="button"
+          class="hidden shrink-0 rounded-full bg-chu_dao-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-chu_dao-700"
+        >
+          Xem ngay
+        </button>
+      </div>
+    </div>
+
     <!-- Nội dung chính -->
     <main class="relative flex-1 min-h-0 overflow-hidden bg-gradient-to-b from-chu_dao-50/40 to-white lg:grid lg:grid-cols-12">
       <!-- KHU VỰC 1: TRÒ CHUYỆN -->
       <section id="tab-tro-chuyen" class="flex h-full min-h-0 flex-col lg:col-span-7 lg:border-r lg:border-chu_dao-100">
+        <!-- Dải tóm tắt Hôm nay (Today Strip) -->
+        <div id="today-strip" class="border-b border-chu_dao-100 bg-white/90 px-3 py-1.5 sm:px-4">
+          <div class="flex items-center gap-1.5">
+            <div id="today-strip-noi-dung" class="cuon-ngang-an flex flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap">
+              <button
+                id="pill-thoi-tiet"
+                type="button"
+                class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
+              >
+                🌤️ Đang tải...
+              </button>
+              <button
+                id="pill-nhac-nho"
+                type="button"
+                class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
+              >
+                ⏰ 0 nhắc nhở
+              </button>
+              <button
+                id="pill-ke-hoach"
+                type="button"
+                class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
+              >
+                📋 0/0 kế hoạch
+              </button>
+              <button
+                id="pill-chi-tieu"
+                type="button"
+                class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
+              >
+                💸 0đ hôm nay
+              </button>
+            </div>
+            <button
+              id="nut-thu-gon-today-strip"
+              type="button"
+              title="Thu gọn / mở rộng tóm tắt hôm nay"
+              aria-label="Thu gọn hoặc mở rộng tóm tắt hôm nay"
+              class="shrink-0 rounded-lg px-1.5 py-1 text-[11px] font-medium text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+            >
+              ▲
+            </button>
+          </div>
+        </div>
+
         <div
           id="danh-sach-tin-nhan"
           class="cuon-muot flex-1 space-y-3 overflow-y-auto px-3 py-3 sm:px-4 sm:py-4"
@@ -139,9 +202,16 @@
 
         <div
           id="trang-thai-dang-tra-loi"
-          class="hidden px-4 pb-2 text-xs font-medium text-chu_dao-600"
+          class="hidden px-4 pb-2"
         >
-          Vợ yêu đang trả lời...
+          <div class="inline-flex items-center gap-2 rounded-2xl rounded-bl-sm border border-chu_dao-100 bg-white px-3 py-2 text-xs font-medium text-chu_dao-600 shadow-sm">
+            <span class="inline-flex items-center gap-1">
+              <span class="cham-go-chu"></span>
+              <span class="cham-go-chu"></span>
+              <span class="cham-go-chu"></span>
+            </span>
+            <span>Vợ yêu đang xem và ghi chú...</span>
+          </div>
         </div>
 
         <div
@@ -214,45 +284,110 @@
             </button>
           </div>
 
-          <form id="bieu-mau-chat" class="flex items-end gap-1.5 sm:gap-2">
-            <input id="nhap-anh-chat" type="file" accept="image/*" class="hidden" />
-            <button
-              id="nut-chon-anh"
-              type="button"
-              aria-label="Đính kèm hoặc chụp ảnh"
-              title="Gửi ảnh thời khóa biểu, hóa đơn, việc cần làm"
-              class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10"
+          <div class="relative">
+            <!-- Bảng lưới 6 ô thao tác nhanh khi bấm nút + -->
+            <div
+              id="menu-nhanh-chat"
+              class="hidden absolute bottom-14 left-0 z-30 w-72 rounded-2xl border border-chu_dao-100 bg-white p-2.5 shadow-xl sm:w-80"
             >
-              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-            </button>
-            <button
-              id="nut-micro"
-              type="button"
-              aria-label="Nói tiếng Việt"
-              title="Ra lệnh bằng giọng nói tiếng Việt"
-              class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10"
-            >
-              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-              </svg>
-            </button>
-            <textarea
-              id="o-nhap-tin-nhan"
-              rows="1"
-              placeholder="Nhắn, nói hoặc gửi ảnh cho Vợ yêu..."
-              class="max-h-28 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base text-slate-800 outline-none transition focus:border-chu_dao-400 focus:bg-white focus:ring-2 focus:ring-chu_dao-100 sm:text-sm"
-            ></textarea>
-            <button
-              id="nut-gui-tin-nhan"
-              type="submit"
-              class="inline-flex h-11 shrink-0 items-center justify-center rounded-2xl bg-chu_dao-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-chu_dao-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:h-10"
-            >
-              Gửi
-            </button>
-          </form>
+              <p class="mb-2 px-1 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                Thao tác nhanh với Vợ yêu
+              </p>
+              <div class="grid grid-cols-2 gap-1.5 text-xs">
+                <button
+                  type="button"
+                  data-hanh-dong-chat="nhac_nho"
+                  class="nut-menu-nhanh-chat flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2 text-left font-medium text-slate-700 transition hover:border-chu_dao-200 hover:bg-chu_dao-50"
+                >
+                  <span>⏰</span><span>Đặt nhắc nhở</span>
+                </button>
+                <button
+                  type="button"
+                  data-hanh-dong-chat="chi_tieu"
+                  class="nut-menu-nhanh-chat flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2 text-left font-medium text-slate-700 transition hover:border-chu_dao-200 hover:bg-chu_dao-50"
+                >
+                  <span>💸</span><span>Ghi chi tiêu</span>
+                </button>
+                <button
+                  type="button"
+                  data-hanh-dong-chat="anh"
+                  class="nut-menu-nhanh-chat flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2 text-left font-medium text-slate-700 transition hover:border-chu_dao-200 hover:bg-chu_dao-50"
+                >
+                  <span>📷</span><span>Quét hóa đơn</span>
+                </button>
+                <button
+                  type="button"
+                  data-hanh-dong-chat="ke_hoach"
+                  class="nut-menu-nhanh-chat flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2 text-left font-medium text-slate-700 transition hover:border-chu_dao-200 hover:bg-chu_dao-50"
+                >
+                  <span>📋</span><span>Thêm kế hoạch</span>
+                </button>
+                <button
+                  type="button"
+                  data-hanh-dong-chat="thoi_quen"
+                  class="nut-menu-nhanh-chat flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2 text-left font-medium text-slate-700 transition hover:border-chu_dao-200 hover:bg-chu_dao-50"
+                >
+                  <span>🔥</span><span>Check-in thói quen</span>
+                </button>
+                <button
+                  type="button"
+                  data-hanh-dong-chat="thoi_tiet"
+                  class="nut-menu-nhanh-chat flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-2 text-left font-medium text-slate-700 transition hover:border-chu_dao-200 hover:bg-chu_dao-50"
+                >
+                  <span>🌤️</span><span>Hỏi thời tiết</span>
+                </button>
+              </div>
+            </div>
+
+            <form id="bieu-mau-chat" class="flex items-end gap-1.5 sm:gap-2">
+              <input id="nhap-anh-chat" type="file" accept="image/*" class="hidden" />
+              <button
+                id="nut-menu-nhanh-chat"
+                type="button"
+                aria-label="Mở menu thao tác nhanh"
+                title="Thao tác nhanh"
+                class="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-base font-bold text-chu_dao-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 sm:h-10 sm:w-10"
+              >
+                +
+              </button>
+              <button
+                id="nut-chon-anh"
+                type="button"
+                aria-label="Đính kèm hoặc chụp ảnh"
+                title="Gửi ảnh thời khóa biểu, hóa đơn, việc cần làm"
+                class="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10"
+              >
+                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </button>
+              <button
+                id="nut-micro"
+                type="button"
+                aria-label="Nói tiếng Việt"
+                title="Ra lệnh bằng giọng nói tiếng Việt"
+                class="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10"
+              >
+                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                </svg>
+              </button>
+              <textarea
+                id="o-nhap-tin-nhan"
+                rows="1"
+                placeholder="Nhắn, nói hoặc gửi ảnh cho Vợ yêu..."
+                class="max-h-28 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base text-slate-800 outline-none transition focus:border-chu_dao-400 focus:bg-white focus:ring-2 focus:ring-chu_dao-100 sm:text-sm"
+              ></textarea>
+              <button
+                id="nut-gui-tin-nhan"
+                type="submit"
+                class="inline-flex h-11 shrink-0 items-center justify-center rounded-2xl bg-chu_dao-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-chu_dao-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:h-10"
+              >
+                Gửi
+              </button>
+            </form>
+          </div>
         </div>
       </section>
 
@@ -262,16 +397,18 @@
           <button
             type="button"
             data-cot-phai="nhac-thoi-quen"
-            class="nut-cot-phai rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white transition"
+            class="nut-cot-phai inline-flex items-center gap-1.5 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white transition"
           >
-            Nhắc &amp; Thói quen
+            <span>Nhắc &amp; Thói quen</span>
+            <span id="badge-desk-nhac-thoi-quen" class="hidden rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">0</span>
           </button>
           <button
             type="button"
             data-cot-phai="ke-hoach"
-            class="nut-cot-phai rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-200"
+            class="nut-cot-phai inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-200"
           >
-            Kế hoạch
+            <span>Kế hoạch</span>
+            <span id="badge-desk-ke-hoach" class="hidden rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">0</span>
           </button>
           <button
             type="button"
@@ -285,45 +422,21 @@
         <div id="khung-nhac-va-thoi-quen" class="contents lg:grid lg:min-h-0 lg:flex-1 lg:grid-rows-2">
           <!-- KHU VỰC 2: NHẮC NHỞ -->
         <section id="tab-nhac-nho" class="tab-an-mobile cuon-muot h-full min-h-0 overflow-y-auto px-3.5 py-3.5 sm:px-4 sm:py-4 lg:border-b lg:border-chu_dao-100">
-          <form
-            id="bieu-mau-nhac-nho"
-            class="mb-4 space-y-2.5 rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm"
-          >
-            <h2 class="text-sm font-bold text-slate-800">Thêm nhắc nhở mới</h2>
-            <input
-              id="nhap-cong-viec"
-              type="text"
-              placeholder="Ví dụ: Uống nước, Ôn tiếng Anh..."
-              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
-              required
-            />
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <input
-                id="nhap-thoi-gian-nhac"
-                type="datetime-local"
-                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
-                required
-              />
-              <select
-                id="chon-quy-tac-lap"
-                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
-              >
-                <option value="khong">Không lặp lại</option>
-                <option value="hang_ngay">Hằng ngày</option>
-                <option value="hang_tuan">Hằng tuần</option>
-                <option value="hang_thang">Hằng tháng</option>
-              </select>
+          <div class="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800">Nhắc nhở</h2>
+              <p class="text-[11px] text-slate-500">Báo chuông đúng giờ cho việc cần nhớ ngắn hạn</p>
             </div>
             <button
-              type="submit"
-              class="w-full rounded-xl bg-chu_dao-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-chu_dao-700"
+              type="button"
+              data-mo-sheet="nhac-nho"
+              class="hidden shrink-0 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-chu_dao-700 lg:inline-flex"
             >
-              Lưu lịch nhắc
+              + Thêm mới
             </button>
-          </form>
+          </div>
 
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500">Danh sách nhắc nhở</h3>
             <div class="flex gap-1.5 text-xs">
               <button type="button" data-loc-nhac-nho="cho_nhac" class="nut-loc-nhac-nho rounded-lg bg-chu_dao-600 px-2.5 py-1 font-medium text-white">Đang chờ</button>
               <button type="button" data-loc-nhac-nho="" class="nut-loc-nhac-nho rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-600">Tất cả</button>
@@ -331,42 +444,44 @@
             </div>
           </div>
 
-          <div id="danh-sach-nhac-nho" class="space-y-2.5 pb-4"></div>
+          <div id="danh-sach-nhac-nho" class="space-y-2.5 pb-16 lg:pb-4"></div>
         </section>
 
         <!-- KHU VỰC 3: THÓI QUEN -->
         <section id="tab-thoi-quen" class="tab-an-mobile cuon-muot h-full min-h-0 overflow-y-auto px-3.5 py-3.5 sm:px-4 sm:py-4">
-          <form
-            id="bieu-mau-thoi-quen"
-            class="mb-4 space-y-2.5 rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm"
-          >
-            <h2 class="text-sm font-bold text-slate-800">Thêm thói quen theo dõi</h2>
-            <div class="flex flex-col gap-2 sm:flex-row">
-              <input
-                id="nhap-ten-thoi-quen"
-                type="text"
-                placeholder="Ví dụ: Đọc sách 20 phút, Tập thể dục..."
-                class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
-                required
-              />
-              <button
-                type="submit"
-                class="shrink-0 rounded-xl bg-chu_dao-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-chu_dao-700"
-              >
-                Thêm thói quen
-              </button>
+          <div class="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800">Thói quen</h2>
+              <p class="text-[11px] text-slate-500">Việc lặp lại hằng ngày để giữ chuỗi streak</p>
             </div>
-          </form>
-
-          <h3 class="mb-2.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-            Check-in hằng ngày
-          </h3>
-          <div id="danh-sach-thoi-quen" class="space-y-2.5 pb-4"></div>
+            <button
+              type="button"
+              data-mo-sheet="thoi-quen"
+              class="hidden shrink-0 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-chu_dao-700 lg:inline-flex"
+            >
+              + Thêm mới
+            </button>
+          </div>
+          <div id="danh-sach-thoi-quen" class="space-y-2.5 pb-16 lg:pb-4"></div>
         </section>
         </div>
 
         <!-- KHU VỰC 4: KẾ HOẠCH CÁ NHÂN (NGÀY / TUẦN / THÁNG) -->
         <section id="tab-ke-hoach" class="tab-an-mobile lg-an-khung cuon-muot h-full min-h-0 flex-1 overflow-y-auto px-3.5 py-3.5 sm:px-4 sm:py-4">
+          <div class="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800">Kế hoạch</h2>
+              <p class="text-[11px] text-slate-500">Mục tiêu cần hoàn thành theo ngày, tuần, tháng</p>
+            </div>
+            <button
+              type="button"
+              data-mo-sheet="ke-hoach"
+              class="hidden shrink-0 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-chu_dao-700 lg:inline-flex"
+            >
+              + Thêm mới
+            </button>
+          </div>
+
           <div class="mb-3 flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
             <button
               type="button"
@@ -430,67 +545,6 @@
             </div>
           </div>
 
-          <form
-            id="bieu-mau-ke-hoach"
-            class="mb-4 space-y-2 rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm"
-          >
-            <h2 class="text-sm font-bold text-slate-800">Thêm mục tiêu kế hoạch</h2>
-            <input
-              id="nhap-tieu-de-ke-hoach"
-              type="text"
-              placeholder="Ví dụ: Hoàn thành báo cáo, Đi khám răng..."
-              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
-              required
-            />
-            <div id="kh-khung-gio-hang" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-              <span class="text-xs font-medium text-slate-600">Khung giờ (tùy chọn):</span>
-              <input
-                id="nhap-gio-bat-dau-kh"
-                type="time"
-                aria-label="Giờ bắt đầu dự kiến"
-                class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
-              />
-              <span class="text-xs text-slate-400">–</span>
-              <input
-                id="nhap-gio-ket-thuc-kh"
-                type="time"
-                aria-label="Giờ kết thúc dự kiến"
-                class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
-              />
-              <button
-                id="kh-xoa-gio-form"
-                type="button"
-                class="hidden rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-200"
-              >
-                Xóa giờ
-              </button>
-            </div>
-            <div class="flex flex-col gap-2 sm:flex-row">
-              <input
-                id="nhap-mo-ta-ke-hoach"
-                type="text"
-                placeholder="Ghi chú ngắn (tùy chọn)..."
-                class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
-              />
-              <select
-                id="chon-uu-tien-ke-hoach"
-                aria-label="Mức độ ưu tiên"
-                class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
-              >
-                <option value="cao">Ưu tiên cao</option>
-                <option value="trung_binh" selected>Ưu tiên vừa</option>
-                <option value="thap">Ưu tiên thấp</option>
-              </select>
-              <button
-                id="nut-luu-ke-hoach"
-                type="submit"
-                class="shrink-0 rounded-xl bg-chu_dao-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-chu_dao-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Thêm kế hoạch
-              </button>
-            </div>
-          </form>
-
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500">Danh sách kế hoạch</h3>
             <div class="flex gap-1.5 text-xs">
@@ -505,20 +559,27 @@
 
         <!-- KHU VỰC 5: THỐNG KÊ THÓI QUEN & CHI TIÊU (Chart.js) -->
         <section id="tab-thong-ke" class="tab-an-mobile lg-an-khung cuon-muot h-full min-h-0 flex-1 overflow-y-auto px-3.5 py-3.5 sm:px-4 sm:py-4">
+          <div class="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800">Thống kê</h2>
+              <p class="text-[11px] text-slate-500">Theo dõi tiến độ thói quen và chi tiêu của bạn</p>
+            </div>
+          </div>
+
           <div class="mb-4 flex items-center gap-1.5 rounded-2xl border border-chu_dao-100 bg-white p-1 shadow-sm">
             <button
               type="button"
               data-muc-tk="thoi-quen"
-              class="nut-muc-tk flex-1 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white transition"
+              class="nut-muc-tk flex-1 rounded-xl bg-chu_dao-600 px-3 py-2 text-xs font-semibold text-white transition"
             >
-              Thói quen
+              📊 Thói quen
             </button>
             <button
               type="button"
               data-muc-tk="chi-tieu"
-              class="nut-muc-tk flex-1 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
+              class="nut-muc-tk flex-1 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
             >
-              Chi tiêu
+              💰 Chi tiêu
             </button>
           </div>
 
@@ -679,71 +740,22 @@
                 </button>
               </div>
 
-              <form
-                id="ct-form-ghi-nhanh"
-                class="mb-3 hidden space-y-2 rounded-2xl border border-chu_dao-100 bg-white p-3 shadow-sm"
-              >
-                <div class="grid grid-cols-2 gap-2">
-                  <input
-                    id="ct-nhap-so-tien"
-                    type="number"
-                    min="1000"
-                    step="1000"
-                    required
-                    placeholder="Số tiền (VNĐ)"
-                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-chu_dao-400"
-                  />
-                  <select
-                    id="ct-chon-danh-muc"
-                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-chu_dao-400"
-                  >
-                    <option value="an_uong">Ăn uống</option>
-                    <option value="di_chuyen">Di chuyển</option>
-                    <option value="nha_cua">Nhà cửa &amp; Hóa đơn</option>
-                    <option value="mua_sam">Mua sắm</option>
-                    <option value="hoc_tap">Học tập</option>
-                    <option value="giai_tri">Giải trí</option>
-                    <option value="khac">Khác</option>
-                  </select>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <input
-                    id="ct-nhap-mo-ta"
-                    type="text"
-                    required
-                    maxlength="200"
-                    placeholder="Ví dụ: Cơm sườn, Đổ xăng..."
-                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-chu_dao-400"
-                  />
-                  <input
-                    id="ct-nhap-ngay"
-                    type="date"
-                    required
-                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-chu_dao-400"
-                  />
-                </div>
-                <div class="flex justify-end gap-1.5">
-                  <button
-                    id="ct-huy-ghi-nhanh"
-                    type="button"
-                    class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600"
-                  >
-                    Đóng
-                  </button>
-                  <button
-                    type="submit"
-                    class="rounded-xl bg-chu_dao-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-chu_dao-700"
-                  >
-                    Lưu khoản chi
-                  </button>
-                </div>
-              </form>
-
-              <div id="ct-danh-sach-giao-dich" class="space-y-2"></div>
+              <div id="ct-danh-sach-giao-dich" class="space-y-2 pb-14 lg:pb-4"></div>
             </div>
           </div>
         </section>
       </div>
+
+      <!-- Nút nổi + (FAB) trên Mobile cho các tab danh sách -->
+      <button
+        id="nut-fab-them"
+        type="button"
+        aria-label="Thêm mục mới"
+        class="hidden fixed bottom-20 right-4 z-30 h-13 w-13 items-center justify-center rounded-full bg-chu_dao-600 text-2xl font-bold text-white shadow-lg transition hover:bg-chu_dao-700 active:scale-95 lg:hidden"
+        style="height: 52px; width: 52px;"
+      >
+        +
+      </button>
     </main>
 
     <!-- Thanh điều hướng 5 tab (chỉ hiện trên Mobile / Tablet < 1024px) -->
@@ -751,7 +763,7 @@
       <button
         type="button"
         data-tab="tro-chuyen"
-        class="nut-tab flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold text-chu_dao-600"
+        class="nut-tab relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold text-chu_dao-600"
       >
         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
@@ -762,8 +774,9 @@
       <button
         type="button"
         data-tab="nhac-nho"
-        class="nut-tab flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500"
+        class="nut-tab relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500"
       >
+        <span id="badge-nav-nhac-nho" class="hidden absolute right-3 top-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">0</span>
         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
@@ -773,8 +786,9 @@
       <button
         type="button"
         data-tab="thoi-quen"
-        class="nut-tab flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500"
+        class="nut-tab relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500"
       >
+        <span id="badge-nav-thoi-quen" class="hidden absolute right-3 top-1 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">0</span>
         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
@@ -784,8 +798,9 @@
       <button
         type="button"
         data-tab="ke-hoach"
-        class="nut-tab flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500"
+        class="nut-tab relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500"
       >
+        <span id="badge-nav-ke-hoach" class="hidden absolute right-3 top-1 rounded-full bg-chu_dao-600 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">0</span>
         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
         </svg>
@@ -795,7 +810,7 @@
       <button
         type="button"
         data-tab="thong-ke"
-        class="nut-tab flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500"
+        class="nut-tab relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500"
       >
         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -803,6 +818,189 @@
         <span>Thống kê</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Bottom Sheet (Mobile) / Modal gọn (Desktop) chứa các form thêm mới -->
+  <div
+    id="khung-bottom-sheet"
+    class="fixed inset-0 z-50 hidden items-end justify-center bg-slate-900/55 backdrop-blur-sm sm:items-center sm:p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div
+      id="hop-bottom-sheet"
+      class="hieu-ung-bottom-sheet max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl border border-chu_dao-100 bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl cuon-muot"
+    >
+      <div class="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h3 id="tieu-de-bottom-sheet" class="text-base font-bold text-slate-900">Thêm mới</h3>
+        <button
+          id="nut-dong-bottom-sheet"
+          type="button"
+          aria-label="Đóng"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-600 transition hover:bg-slate-200"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div id="noi-dung-bottom-sheet" class="space-y-3">
+        <!-- Form 1: Thêm nhắc nhở -->
+        <form id="bieu-mau-nhac-nho" class="hidden space-y-2.5">
+          <input
+            id="nhap-cong-viec"
+            type="text"
+            placeholder="Ví dụ: Uống nước, Ôn tiếng Anh..."
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
+            required
+          />
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input
+              id="nhap-thoi-gian-nhac"
+              type="datetime-local"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
+              required
+            />
+            <select
+              id="chon-quy-tac-lap"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
+            >
+              <option value="khong">Không lặp lại</option>
+              <option value="hang_ngay">Hằng ngày</option>
+              <option value="hang_tuan">Hằng tuần</option>
+              <option value="hang_thang">Hằng tháng</option>
+            </select>
+          </div>
+          <button
+            type="submit"
+            class="w-full rounded-xl bg-chu_dao-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-chu_dao-700"
+          >
+            Lưu lịch nhắc
+          </button>
+        </form>
+
+        <!-- Form 2: Thêm thói quen -->
+        <form id="bieu-mau-thoi-quen" class="hidden space-y-2.5">
+          <input
+            id="nhap-ten-thoi-quen"
+            type="text"
+            placeholder="Ví dụ: Đọc sách 20 phút, Tập thể dục..."
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
+            required
+          />
+          <button
+            type="submit"
+            class="w-full rounded-xl bg-chu_dao-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-chu_dao-700"
+          >
+            Thêm thói quen
+          </button>
+        </form>
+
+        <!-- Form 3: Thêm kế hoạch -->
+        <form id="bieu-mau-ke-hoach" class="hidden space-y-2.5">
+          <input
+            id="nhap-tieu-de-ke-hoach"
+            type="text"
+            placeholder="Ví dụ: Hoàn thành báo cáo, Đi khám răng..."
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
+            required
+          />
+          <div id="kh-khung-gio-hang" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            <span class="text-xs font-medium text-slate-600">Khung giờ (tùy chọn):</span>
+            <input
+              id="nhap-gio-bat-dau-kh"
+              type="time"
+              aria-label="Giờ bắt đầu dự kiến"
+              class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
+            />
+            <span class="text-xs text-slate-400">–</span>
+            <input
+              id="nhap-gio-ket-thuc-kh"
+              type="time"
+              aria-label="Giờ kết thúc dự kiến"
+              class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
+            />
+            <button
+              id="kh-xoa-gio-form"
+              type="button"
+              class="hidden rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-200"
+            >
+              Xóa giờ
+            </button>
+          </div>
+          <input
+            id="nhap-mo-ta-ke-hoach"
+            type="text"
+            placeholder="Ghi chú ngắn (tùy chọn)..."
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
+          />
+          <select
+            id="chon-uu-tien-ke-hoach"
+            aria-label="Mức độ ưu tiên"
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base outline-none focus:border-chu_dao-400 focus:bg-white sm:text-sm"
+          >
+            <option value="cao">Ưu tiên cao</option>
+            <option value="trung_binh" selected>Ưu tiên vừa</option>
+            <option value="thap">Ưu tiên thấp</option>
+          </select>
+          <button
+            id="nut-luu-ke-hoach"
+            type="submit"
+            class="w-full rounded-xl bg-chu_dao-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-chu_dao-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Thêm kế hoạch
+          </button>
+        </form>
+
+        <!-- Form 4: Ghi nhanh chi tiêu -->
+        <form id="ct-form-ghi-nhanh" class="hidden space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+            <input
+              id="ct-nhap-so-tien"
+              type="number"
+              min="1000"
+              step="1000"
+              required
+              placeholder="Số tiền (VNĐ)"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-chu_dao-400"
+            />
+            <select
+              id="ct-chon-danh-muc"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-chu_dao-400"
+            >
+              <option value="an_uong">Ăn uống</option>
+              <option value="di_chuyen">Di chuyển</option>
+              <option value="nha_cua">Nhà cửa &amp; Hóa đơn</option>
+              <option value="mua_sam">Mua sắm</option>
+              <option value="hoc_tap">Học tập</option>
+              <option value="giai_tri">Giải trí</option>
+              <option value="khac">Khác</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input
+              id="ct-nhap-mo-ta"
+              type="text"
+              required
+              maxlength="200"
+              placeholder="Ví dụ: Cơm sườn, Đổ xăng..."
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-chu_dao-400"
+            />
+            <input
+              id="ct-nhap-ngay"
+              type="date"
+              required
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-chu_dao-400"
+            />
+          </div>
+          <button
+            type="submit"
+            class="w-full rounded-xl bg-chu_dao-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-chu_dao-700"
+          >
+            Lưu khoản chi
+          </button>
+        </form>
+      </div>
+    </div>
   </div>
 
   <!-- Hộp thoại Cài đặt (gom Âm thanh chuông, Gửi thử, Làm mới, Dark Mode, Cài app & Khóa) -->
@@ -826,7 +1024,21 @@
       </div>
 
       <div class="space-y-3">
-        <!-- Âm thanh chuông nhắc hẹn -->
+        <!-- NHÓM 1: TÙY CHỈNH NHANH (LUÔN MỞ) -->
+        <div class="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+          <div>
+            <p class="text-sm font-semibold text-slate-800">Chế độ tối (Dark Mode)</p>
+            <p class="text-[11px] text-slate-500">Dịu mắt hơn khi sử dụng buổi tối</p>
+          </div>
+          <button
+            id="cd-dark-mode"
+            type="button"
+            class="rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition"
+          >
+            <span id="cd-nhan-dark-mode">Đang tắt</span>
+          </button>
+        </div>
+
         <div class="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
           <div class="flex items-center justify-between gap-2">
             <div>
@@ -841,7 +1053,6 @@
               <span>Đang bật</span>
             </button>
           </div>
-
           <div class="flex items-center gap-2 pt-1">
             <select
               id="cd-kieu-chuong"
@@ -862,145 +1073,224 @@
           </div>
         </div>
 
-        <!-- Thông báo đẩy & Đồng bộ -->
+        <!-- Vị trí & Thời tiết rút gọn -->
         <div class="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <p class="text-sm font-semibold text-slate-800">Thông báo đẩy</p>
-              <p id="cd-trang-thai-push" class="text-[11px] text-slate-500">
-                Chưa bật thông báo đẩy (bấm biểu tượng Chuông để bật)
+              <p class="text-sm font-semibold text-slate-800">Vị trí &amp; Thời tiết</p>
+              <p id="cd-tom-tat-thoi-tiet" class="truncate text-[11px] text-slate-600">
+                Đang kiểm tra thời tiết...
               </p>
             </div>
-            <button
-              id="nut-thu-thong-bao"
-              type="button"
-              class="shrink-0 rounded-xl border border-chu_dao-200 bg-chu_dao-50 px-3 py-1.5 text-xs font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <span>Gửi thử</span>
-            </button>
-          </div>
-
-          <div class="rounded-xl border border-slate-200 bg-white p-2.5 text-xs">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <p class="font-semibold text-slate-800">Báo giờ khi tắt app (24/7)</p>
-                <p id="cd-trang-thai-cron" class="text-[11px] text-slate-500">
-                  Đang kiểm tra bộ quét tự động...
-                </p>
-              </div>
+            <div class="flex shrink-0 items-center gap-1.5">
               <button
-                id="cd-chep-link-cron"
+                id="cd-bat-thoi-tiet"
                 type="button"
-                class="shrink-0 rounded-lg border border-chu_dao-200 bg-chu_dao-50 px-2.5 py-1 text-[11px] font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100"
+                class="rounded-xl border border-chu_dao-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-chu_dao-600 transition hover:bg-chu_dao-50"
               >
-                Chép mã Script
+                Đang bật
+              </button>
+              <button
+                id="cd-mo-rong-vi-tri"
+                type="button"
+                class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100"
+              >
+                Đổi nơi
               </button>
             </div>
-            <p id="cd-huong-dan-cron" class="mt-1.5 hidden text-[11px] leading-relaxed text-amber-700">
-              Để điện thoại reo đúng từng phút dù đang tắt app: vào script.google.com bằng Gmail, dán mã vừa chép (điền CRON_SECRET) và cài Trigger mỗi 1 phút.
-            </p>
           </div>
 
-          <div class="flex flex-wrap gap-2 pt-1">
-            <button
-              id="nut-dong-bo"
-              type="button"
-              class="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-            >
-              Làm mới dữ liệu
-            </button>
-            <button
-              id="nut-cai-app"
-              type="button"
-              class="hidden flex-1 rounded-xl bg-chu_dao-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-chu_dao-700"
-            >
-              <span>Cài app</span>
-            </button>
+          <div id="cd-khung-chinh-vi-tri" class="hidden space-y-2 border-t border-slate-200 pt-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <select
+                id="cd-chon-khu-vuc"
+                aria-label="Chọn khu vực thời tiết"
+                class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
+              >
+                <option value="10.8231,106.6297,TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
+                <option value="10.3600,106.3600,Tiền Giang">Tiền Giang</option>
+                <option value="10.3600,106.3600,Mỹ Tho, Tiền Giang">Mỹ Tho, Tiền Giang</option>
+                <option value="21.0285,105.8542,Hà Nội">Hà Nội</option>
+                <option value="16.0544,108.2022,Đà Nẵng">Đà Nẵng</option>
+                <option value="10.0452,105.7469,Cần Thơ">Cần Thơ</option>
+              </select>
+              <button
+                id="cd-lay-gps"
+                type="button"
+                class="shrink-0 rounded-xl bg-chu_dao-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-chu_dao-700"
+              >
+                Lấy GPS
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <input
+                id="cd-nhap-dia-diem"
+                type="text"
+                placeholder="Hoặc nhập tỉnh/huyện (vd: Tiền Giang, Cai Lậy)..."
+                class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
+              />
+              <button
+                id="cd-tim-dia-diem"
+                type="button"
+                class="shrink-0 rounded-xl border border-chu_dao-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-chu_dao-600 transition hover:bg-chu_dao-50"
+              >
+                Tìm &amp; lưu
+              </button>
+            </div>
           </div>
         </div>
 
-        <!-- Giao diện & Bảo mật -->
-        <div class="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-          <div>
-            <p class="text-sm font-semibold text-slate-800">Chế độ tối (Dark Mode)</p>
-            <p class="text-[11px] text-slate-500">Dịu mắt hơn khi sử dụng buổi tối</p>
-          </div>
+        <div class="flex flex-wrap gap-2">
           <button
-            id="cd-dark-mode"
+            id="cd-mo-huong-dan-nhanh"
             type="button"
-            class="rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition"
+            class="flex-1 rounded-2xl border border-chu_dao-200 bg-chu_dao-50 px-3 py-2.5 text-xs font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100"
           >
-            <span id="cd-nhan-dark-mode">Đang tắt</span>
+            ✨ Cách dùng nhanh (30s)
+          </button>
+          <button
+            id="nut-cai-app"
+            type="button"
+            class="hidden flex-1 rounded-2xl bg-chu_dao-600 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-chu_dao-700"
+          >
+            <span>Cài ứng dụng PWA</span>
           </button>
         </div>
 
-        <!-- Vị trí & Thời tiết chủ động -->
-        <div class="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <p class="text-sm font-semibold text-slate-800">Vị trí & Thời tiết</p>
-              <p class="text-[11px] text-slate-500">Dự báo 06:00 sáng & nhắc khi sắp mưa</p>
+        <!-- NHÓM 2: HỆ THỐNG & NÂNG CAO (THU GỌN MẶC ĐỊNH) -->
+        <details class="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+          <summary class="cursor-pointer select-none text-xs font-bold text-slate-700">
+            Cài đặt nâng cao &amp; Hệ thống
+          </summary>
+
+          <div class="mt-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-semibold text-slate-800">Thông báo đẩy</p>
+                <p id="cd-trang-thai-push" class="text-[11px] text-slate-500">
+                  Chưa bật thông báo đẩy (bấm biểu tượng Chuông để bật)
+                </p>
+              </div>
+              <button
+                id="nut-thu-thong-bao"
+                type="button"
+                class="shrink-0 rounded-xl border border-chu_dao-200 bg-chu_dao-50 px-3 py-1.5 text-xs font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span>Gửi thử</span>
+              </button>
             </div>
+
+            <div class="rounded-xl border border-slate-200 bg-white p-2.5 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="font-semibold text-slate-800">Báo giờ khi tắt app (24/7)</p>
+                  <p id="cd-trang-thai-cron" class="text-[11px] text-slate-500">
+                    Đang kiểm tra bộ quét tự động...
+                  </p>
+                </div>
+                <button
+                  id="cd-chep-link-cron"
+                  type="button"
+                  class="shrink-0 rounded-lg border border-chu_dao-200 bg-chu_dao-50 px-2.5 py-1 text-[11px] font-semibold text-chu_dao-700 transition hover:bg-chu_dao-100"
+                >
+                  Chép mã Script
+                </button>
+              </div>
+              <p id="cd-huong-dan-cron" class="mt-1.5 hidden text-[11px] leading-relaxed text-amber-700">
+                Để điện thoại reo đúng từng phút dù đang tắt app: vào script.google.com bằng Gmail, dán mã vừa chép (điền CRON_SECRET) và cài Trigger mỗi 1 phút.
+              </p>
+            </div>
+
             <button
-              id="cd-bat-thoi-tiet"
+              id="nut-dong-bo"
               type="button"
-              class="rounded-xl border border-chu_dao-200 bg-white px-3 py-1.5 text-xs font-semibold text-chu_dao-600 transition hover:bg-chu_dao-50"
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
             >
-              Đang bật
+              Làm mới dữ liệu
+            </button>
+
+            <button
+              id="nut-khoa-pin"
+              type="button"
+              class="hidden w-full rounded-xl border border-rose-200 bg-rose-50 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-100"
+            >
+              <span>Khóa ứng dụng (PIN)</span>
             </button>
           </div>
+        </details>
+      </div>
+    </div>
+  </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <select
-              id="cd-chon-khu-vuc"
-              aria-label="Chọn khu vực thời tiết"
-              class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
-            >
-              <option value="10.8231,106.6297,TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-              <option value="10.3600,106.3600,Tiền Giang">Tiền Giang</option>
-              <option value="10.3600,106.3600,Mỹ Tho, Tiền Giang">Mỹ Tho, Tiền Giang</option>
-              <option value="21.0285,105.8542,Hà Nội">Hà Nội</option>
-              <option value="16.0544,108.2022,Đà Nẵng">Đà Nẵng</option>
-              <option value="10.0452,105.7469,Cần Thơ">Cần Thơ</option>
-            </select>
-            <button
-              id="cd-lay-gps"
-              type="button"
-              class="shrink-0 rounded-xl bg-chu_dao-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-chu_dao-700"
-            >
-              Lấy GPS
-            </button>
+  <!-- Modal Hướng dẫn nhanh 30 giây (hiển thị 1 lần đầu & mở lại từ Cài đặt) -->
+  <div
+    id="modal-huong-dan-nhanh"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-md space-y-4 rounded-3xl border border-chu_dao-100 bg-white p-5 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <img src="/bieu_tuong/icon-192.png" alt="Vợ yêu" class="h-10 w-10 rounded-xl shadow-sm" />
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Làm quen Vợ yêu trong 30 giây</h2>
+            <p class="text-[11px] text-slate-500">Nhắn tự nhiên hoặc bấm thử câu mẫu bên dưới</p>
           </div>
-
-          <div class="flex items-center gap-2">
-            <input
-              id="cd-nhap-dia-diem"
-              type="text"
-              placeholder="Hoặc nhập tỉnh/huyện (vd: Tiền Giang, Cai Lậy)..."
-              class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-chu_dao-500"
-            />
-            <button
-              id="cd-tim-dia-diem"
-              type="button"
-              class="shrink-0 rounded-xl border border-chu_dao-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-chu_dao-600 transition hover:bg-chu_dao-50"
-            >
-              Tìm &amp; lưu
-            </button>
-          </div>
-
-          <p id="cd-tom-tat-thoi-tiet" class="text-[11px] leading-relaxed text-slate-600">
-            Đang kiểm tra thời tiết...
-          </p>
         </div>
-
         <button
-          id="nut-khoa-pin"
+          id="nut-dong-huong-dan"
           type="button"
-          class="hidden w-full rounded-2xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-100"
+          aria-label="Đóng hướng dẫn"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-600 hover:bg-slate-200"
         >
-          <span>Khóa ứng dụng (PIN)</span>
+          ✕
         </button>
       </div>
+
+      <div class="space-y-2">
+        <button
+          type="button"
+          data-cau-mau="15 phút nữa nhắc anh uống nước"
+          class="nut-mau-huong-dan flex w-full items-center justify-between gap-2 rounded-2xl border border-chu_dao-100 bg-chu_dao-50/60 px-3.5 py-2.5 text-left text-xs font-medium text-slate-800 transition hover:bg-chu_dao-100"
+        >
+          <span>⏰ "15 phút nữa nhắc anh uống nước"</span>
+          <span class="shrink-0 text-[11px] font-semibold text-chu_dao-600">Thử ngay →</span>
+        </button>
+        <button
+          type="button"
+          data-cau-mau="Trưa ăn cơm 35k, gửi xe 5k"
+          class="nut-mau-huong-dan flex w-full items-center justify-between gap-2 rounded-2xl border border-chu_dao-100 bg-chu_dao-50/60 px-3.5 py-2.5 text-left text-xs font-medium text-slate-800 transition hover:bg-chu_dao-100"
+        >
+          <span>💸 "Trưa ăn cơm 35k, gửi xe 5k"</span>
+          <span class="shrink-0 text-[11px] font-semibold text-chu_dao-600">Thử ngay →</span>
+        </button>
+        <button
+          type="button"
+          data-cau-mau="Thêm kế hoạch tối nay 20h ôn tiếng Anh"
+          class="nut-mau-huong-dan flex w-full items-center justify-between gap-2 rounded-2xl border border-chu_dao-100 bg-chu_dao-50/60 px-3.5 py-2.5 text-left text-xs font-medium text-slate-800 transition hover:bg-chu_dao-100"
+        >
+          <span>📋 "Thêm kế hoạch tối nay 20h ôn tiếng Anh"</span>
+          <span class="shrink-0 text-[11px] font-semibold text-chu_dao-600">Thử ngay →</span>
+        </button>
+        <button
+          type="button"
+          data-cau-mau="Thời tiết hôm nay thế nào em?"
+          class="nut-mau-huong-dan flex w-full items-center justify-between gap-2 rounded-2xl border border-chu_dao-100 bg-chu_dao-50/60 px-3.5 py-2.5 text-left text-xs font-medium text-slate-800 transition hover:bg-chu_dao-100"
+        >
+          <span>🌤️ "Thời tiết hôm nay thế nào em?"</span>
+          <span class="shrink-0 text-[11px] font-semibold text-chu_dao-600">Thử ngay →</span>
+        </button>
+      </div>
+
+      <button
+        id="nut-bat-dau-huong-dan"
+        type="button"
+        class="w-full rounded-2xl bg-chu_dao-600 py-2.5 text-sm font-semibold text-white transition hover:bg-chu_dao-700"
+      >
+        Bắt đầu sử dụng
+      </button>
     </div>
   </div>
 

@@ -6,6 +6,7 @@ import {
   taoKeHoach,
   xoaKeHoach,
 } from "./giao_tiep_api.js";
+import { taoTrangThaiTrongCoHanhDong } from "./trang_thai_trong.js";
 
 const NHAN_LOAI = {
   ngay: "Kế hoạch ngày",
@@ -141,7 +142,13 @@ function saoChepDuLieu(duLieu) {
   };
 }
 
-export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
+export function khoiTaoKeHoachUI({
+  khiCoLoi,
+  khiCanThongBao,
+  khiMoSheet,
+  khiNhoVoYeu,
+  khiCapNhatKeHoach,
+} = {}) {
   const cacNutLoai = document.querySelectorAll(".nut-loai-kh");
   const cacNutLoc = document.querySelectorAll(".nut-loc-kh");
   const nhanKyEl = document.getElementById("kh-nhan-ky");
@@ -327,15 +334,31 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
     const danhSach = duLieu?.danh_sach || [];
 
     if (danhSach.length === 0) {
-      const trong = document.createElement("div");
-      trong.className =
-        "rounded-2xl border border-dashed border-chu_dao-200 bg-white/80 p-6 text-center text-sm text-slate-500";
-      trong.textContent =
-        boLocHienTai === "da_xong"
-          ? "Chưa có mục kế hoạch nào được đánh dấu xong."
-          : "Chưa có kế hoạch nào trong mục này. Hãy thêm mục tiêu mới hoặc nhắn cho Vợ yêu nhé!";
-      dsKeHoachEl.appendChild(trong);
+      dsKeHoachEl.appendChild(
+        taoTrangThaiTrongCoHanhDong({
+          bieuTuong: "📋",
+          moTa:
+            boLocHienTai === "da_xong"
+              ? "Chưa có mục kế hoạch nào được đánh dấu xong."
+              : "Chưa có mục tiêu nào trong mục này. Thêm kế hoạch để Vợ yêu nhắc khéo đúng giờ nhé!",
+          nhanThem: "+ Thêm mục đầu tiên",
+          khiBamThem: () => {
+            if (typeof khiMoSheet === "function") khiMoSheet("ke-hoach");
+          },
+          khiNhoVoYeu: () => {
+            if (typeof khiNhoVoYeu === "function") {
+              khiNhoVoYeu("Thêm kế hoạch tối nay 20h ôn tiếng Anh");
+            }
+          },
+        })
+      );
+      if (typeof khiCapNhatKeHoach === "function") {
+        khiCapNhatKeHoach(duLieu, false);
+      }
       return;
+    }
+    if (typeof khiCapNhatKeHoach === "function") {
+      khiCapNhatKeHoach(duLieu, false);
     }
 
     danhSach.forEach((kh) => {
@@ -768,6 +791,9 @@ export function khoiTaoKeHoachUI({ khiCoLoi, khiCanThongBao } = {}) {
         duLieuHienTai.danh_sach.push(keHoachMoi);
         duLieuHienTai.tien_do = sapXepVaTinhTienDo(duLieuHienTai.danh_sach);
         veDanhSach(duLieuHienTai);
+      }
+      if (typeof khiCapNhatKeHoach === "function") {
+        khiCapNhatKeHoach(duLieuHienTai, true);
       }
     } catch (loi) {
       if (khiCoLoi) khiCoLoi(loi.message);

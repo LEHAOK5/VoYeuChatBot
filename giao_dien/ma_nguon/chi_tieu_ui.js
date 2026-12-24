@@ -7,6 +7,7 @@ import {
   taoChiTieu,
   xoaChiTieu,
 } from "./giao_tiep_api.js";
+import { taoTrangThaiTrongCoHanhDong } from "./trang_thai_trong.js";
 
 export const NHAN_DANH_MUC = {
   an_uong: { ten: "Ăn uống", bieuTuong: "🍽️", mau: "#1A1AFF" },
@@ -42,7 +43,12 @@ function layMauGiaoDien() {
   };
 }
 
-export function khoiTaoChiTieuUI({ khiCoLoi } = {}) {
+export function khoiTaoChiTieuUI({
+  khiCoLoi,
+  khiMoSheet,
+  khiNhoVoYeu,
+  khiCapNhatChiTieu,
+} = {}) {
   const khungThang = document.getElementById("ct-thang-hien-tai");
   const badgeTyLe = document.getElementById("ct-ty-le-badge");
   const nhanTongThang = document.getElementById("ct-tong-thang");
@@ -176,12 +182,21 @@ export function khoiTaoChiTieuUI({ khiCoLoi } = {}) {
     danhSachGiaoDich.innerHTML = "";
 
     if (!giaoDich || giaoDich.length === 0) {
-      const trong = document.createElement("div");
-      trong.className =
-        "rounded-2xl border border-dashed border-chu_dao-200 bg-white/80 p-5 text-center text-xs text-slate-500";
-      trong.textContent =
-        "Tháng này chưa có giao dịch nào. Hãy nhắn cho Vợ yêu hoặc bấm + Ghi nhanh nhé!";
-      danhSachGiaoDich.appendChild(trong);
+      danhSachGiaoDich.appendChild(
+        taoTrangThaiTrongCoHanhDong({
+          bieuTuong: "💸",
+          moTa: "Tháng này chưa có khoản chi nào. Ghi nhanh để Vợ yêu theo dõi giúp anh nhé!",
+          nhanThem: "+ Thêm khoản chi đầu tiên",
+          khiBamThem: () => {
+            if (typeof khiMoSheet === "function") khiMoSheet("chi-tieu");
+          },
+          khiNhoVoYeu: () => {
+            if (typeof khiNhoVoYeu === "function") {
+              khiNhoVoYeu("Trưa ăn cơm 35k, gửi xe 5k");
+            }
+          },
+        })
+      );
       return;
     }
 
@@ -366,6 +381,9 @@ export function khoiTaoChiTieuUI({ khiCoLoi } = {}) {
     try {
       const duLieu = await layThongKeChiTieu();
       veTongQuan(duLieu);
+      if (typeof khiCapNhatChiTieu === "function") {
+        khiCapNhatChiTieu(duLieu, false);
+      }
     } catch (loi) {
       if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
     }
@@ -407,18 +425,16 @@ export function khoiTaoChiTieuUI({ khiCoLoi } = {}) {
     });
   }
 
-  if (nutGhiNhanh && formGhiNhanh) {
+  if (nutGhiNhanh) {
     nutGhiNhanh.addEventListener("click", () => {
       if (inputNgayChi && !inputNgayChi.value) {
         inputNgayChi.value = homNayVN();
       }
-      formGhiNhanh.classList.toggle("hidden");
-    });
-  }
-
-  if (nutHuyGhiNhanh && formGhiNhanh) {
-    nutHuyGhiNhanh.addEventListener("click", () => {
-      formGhiNhanh.classList.add("hidden");
+      if (typeof khiMoSheet === "function") {
+        khiMoSheet("chi-tieu");
+      } else if (formGhiNhanh) {
+        formGhiNhanh.classList.toggle("hidden");
+      }
     });
   }
 
@@ -441,8 +457,10 @@ export function khoiTaoChiTieuUI({ khiCoLoi } = {}) {
         });
         if (inputSoTien) inputSoTien.value = "";
         if (inputMoTa) inputMoTa.value = "";
-        formGhiNhanh.classList.add("hidden");
         await taiChiTieu();
+        if (typeof khiCapNhatChiTieu === "function") {
+          khiCapNhatChiTieu(duLieuGanNhat, true);
+        }
       } catch (loi) {
         if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
       } finally {
