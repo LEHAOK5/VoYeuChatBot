@@ -5,6 +5,7 @@ export function khoiTaoGiongNoi({ inputEl, nutMicroEl, trangThaiEl, khiCoLoi }) 
 
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let dangNghe = false;
+  let daHuyDoGui = false;
   let boNhanDien = null;
   let vanBanNen = "";
 
@@ -15,14 +16,27 @@ export function khoiTaoGiongNoi({ inputEl, nutMicroEl, trangThaiEl, khiCoLoi }) 
     }
     nutMicroEl.setAttribute("aria-pressed", dangChay ? "true" : "false");
     nutMicroEl.className = dangChay
-      ? "inline-flex h-11 w-11 shrink-0 animate-pulse items-center justify-center rounded-2xl border border-rose-300 bg-rose-50 text-rose-600 shadow-sm transition sm:h-10 sm:w-10"
-      : "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10";
+      ? "inline-flex h-11 w-10 shrink-0 animate-pulse items-center justify-center rounded-2xl border border-rose-300 bg-rose-50 text-rose-600 shadow-sm transition sm:h-10 sm:w-10"
+      : "inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10";
   }
 
   function dungNghe() {
     if (boNhanDien && dangNghe) {
       try {
         boNhanDien.stop();
+      } catch (_) {
+        // Bỏ qua nếu phiên đã dừng
+      }
+    }
+    capNhatGiaoDienNghe(false);
+  }
+
+  function dungKhiGui() {
+    daHuyDoGui = true;
+    vanBanNen = "";
+    if (boNhanDien && dangNghe) {
+      try {
+        boNhanDien.abort();
       } catch (_) {
         // Bỏ qua nếu phiên đã dừng
       }
@@ -51,6 +65,7 @@ export function khoiTaoGiongNoi({ inputEl, nutMicroEl, trangThaiEl, khiCoLoi }) 
     boNhanDien.continuous = false;
     boNhanDien.maxAlternatives = 1;
 
+    daHuyDoGui = false;
     vanBanNen = inputEl.value.trim();
 
     boNhanDien.onstart = () => {
@@ -58,6 +73,7 @@ export function khoiTaoGiongNoi({ inputEl, nutMicroEl, trangThaiEl, khiCoLoi }) 
     };
 
     boNhanDien.onresult = (event) => {
+      if (daHuyDoGui || !dangNghe) return;
       let ketQuaChot = "";
       let ketQuaTam = "";
 
@@ -101,4 +117,6 @@ export function khoiTaoGiongNoi({ inputEl, nutMicroEl, trangThaiEl, khiCoLoi }) 
       }
     }
   });
+
+  return { dungNghe, dungKhiGui };
 }

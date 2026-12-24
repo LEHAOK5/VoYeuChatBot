@@ -75,7 +75,7 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) 
   let anhDangCho = null;
   const trangThaiTheCucBo = new Map();
 
-  khoiTaoGiongNoi({
+  const giongNoi = khoiTaoGiongNoi({
     inputEl,
     nutMicroEl,
     trangThaiEl: trangThaiGhiAmEl,
@@ -783,6 +783,7 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) 
     const anhKem = anhDangCho;
     if (!sach && !anhKem) return;
 
+    if (giongNoi) giongNoi.dungKhiGui();
     inputEl.value = "";
     inputEl.style.height = "auto";
     datAnhDangCho(null);
