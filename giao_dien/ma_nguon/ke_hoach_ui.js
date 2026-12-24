@@ -250,11 +250,15 @@ export function khoiTaoKeHoachUI({
 
   function veTienDo(duLieu) {
     const tienDo = duLieu?.tien_do || { tong_so: 0, da_hoan_thanh: 0, ty_le_phan_tram: 0 };
+    const thanhBocEl = document.getElementById("kh-thanh-tien-do-boc");
     if (nhanKyEl) {
       nhanKyEl.textContent = dinhDangNhanKy(loaiHienTai, duLieu?.ngay_muc_tieu);
     }
     if (thongKeSoEl) {
       thongKeSoEl.textContent = `${tienDo.da_hoan_thanh}/${tienDo.tong_so} (${tienDo.ty_le_phan_tram}%)`;
+    }
+    if (thanhBocEl) {
+      thanhBocEl.classList.toggle("hidden", Number(tienDo.tong_so || 0) === 0);
     }
     if (thanhTienDoEl) {
       const tyLe = Math.max(0, Math.min(100, Number(tienDo.ty_le_phan_tram) || 0));

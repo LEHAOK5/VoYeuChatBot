@@ -44,7 +44,18 @@ export function khoiTaoThongKeUI({
       duong: laToi ? "#818CF8" : "#1A1AFF",
       nenDuong: laToi ? "rgba(129, 140, 248, 0.18)" : "rgba(26, 26, 255, 0.12)",
       cot: laToi ? "rgba(129, 140, 248, 0.85)" : "rgba(26, 26, 255, 0.85)",
+      cotHomNay: laToi ? "#3B5BFF" : "#1A1AFF",
+      cotCu: laToi ? "rgba(129, 140, 248, 0.42)" : "rgba(26, 26, 255, 0.35)",
     };
+  }
+
+  function dinhDangKhoangNgayVN(tuIso, denIso) {
+    if (!tuIso || !denIso) return "";
+    const [n1, t1, ng1] = String(tuIso).slice(0, 10).split("-");
+    const [n2, t2, ng2] = String(denIso).slice(0, 10).split("-");
+    if (!n1 || !t1 || !ng1 || !n2 || !t2 || !ng2) return `${tuIso} – ${denIso}`;
+    if (n1 === n2) return `${ng1}/${t1} – ${ng2}/${t2}/${n2}`;
+    return `${ng1}/${t1}/${n1} – ${ng2}/${t2}/${n2}`;
   }
 
   function capNhatNutPhamVi() {
@@ -61,13 +72,12 @@ export function khoiTaoThongKeUI({
     const nhan = theoNgay.map((d) => d.nhan_ngay);
     const giaTri = theoNgay.map((d) => d.ty_le_phan_tram);
     const mau = layMauGiaoDien();
+    const mauCot = giaTri.map((_, idx) => (idx === giaTri.length - 1 ? mau.cotHomNay : mau.cotCu));
 
     if (chartXuHuong) {
       chartXuHuong.data.labels = nhan;
       chartXuHuong.data.datasets[0].data = giaTri;
-      chartXuHuong.data.datasets[0].borderColor = mau.duong;
-      chartXuHuong.data.datasets[0].backgroundColor = mau.nenDuong;
-      chartXuHuong.data.datasets[0].pointBackgroundColor = mau.duong;
+      chartXuHuong.data.datasets[0].backgroundColor = mauCot;
       chartXuHuong.options.scales.y.ticks.color = mau.chu;
       chartXuHuong.options.scales.y.grid.color = mau.luoi;
       chartXuHuong.options.scales.x.ticks.color = mau.chu;
@@ -77,21 +87,17 @@ export function khoiTaoThongKeUI({
     }
 
     chartXuHuong = new window.Chart(canvasXuHuong.getContext("2d"), {
-      type: "line",
+      type: "bar",
       data: {
         labels: nhan,
         datasets: [
           {
             label: "Tỷ lệ hoàn thành (%)",
             data: giaTri,
-            borderColor: mau.duong,
-            backgroundColor: mau.nenDuong,
-            borderWidth: 2.5,
-            pointRadius: 3,
-            pointHoverRadius: 5,
-            pointBackgroundColor: mau.duong,
-            fill: true,
-            tension: 0.32,
+            backgroundColor: mauCot,
+            borderRadius: 6,
+            borderSkipped: false,
+            maxBarThickness: 28,
           },
         ],
       },
@@ -214,7 +220,7 @@ export function khoiTaoThongKeUI({
       if (luotXongEl) luotXongEl.textContent = `${tq.tong_luot_hoan_thanh ?? 0}`;
       if (kyLucEl) kyLucEl.textContent = `${tq.ky_luc_cao_nhat ?? 0} ngày`;
       if (khoangNgayEl && duLieu.tu_ngay && duLieu.den_ngay) {
-        khoangNgayEl.textContent = `${duLieu.tu_ngay} → ${duLieu.den_ngay}`;
+        khoangNgayEl.textContent = dinhDangKhoangNgayVN(duLieu.tu_ngay, duLieu.den_ngay);
       }
 
       const coDuLieu = (tq.tong_thoi_quen ?? 0) > 0;
@@ -236,8 +242,8 @@ export function khoiTaoThongKeUI({
     cacNutMucTk.forEach((nut) => {
       const dangChon = nut.dataset.mucTk === mucDangChon;
       nut.className = dangChon
-        ? "nut-muc-tk flex-1 rounded-xl bg-chu_dao-600 px-3 py-2 text-xs font-semibold text-white transition"
-        : "nut-muc-tk flex-1 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100";
+        ? "nut-muc-tk inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition"
+        : "nut-muc-tk inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-transparent px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-white/80";
     });
     if (panelThoiQuen) panelThoiQuen.classList.toggle("hidden", mucDangChon !== "thoi-quen");
     if (panelChiTieu) panelChiTieu.classList.toggle("hidden", mucDangChon !== "chi-tieu");

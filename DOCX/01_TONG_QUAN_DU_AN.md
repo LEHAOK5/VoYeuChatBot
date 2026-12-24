@@ -69,7 +69,7 @@ BotChatAi/
 ├── may_chu/
 │   ├── __init__.py                     # Đánh dấu package Python may_chu
 │   ├── bao_mat.py                      # Xác thực mã PIN cá nhân bằng JWT HS256 lưu trong HttpOnly Cookie
-│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.24.1") & múi giờ UTC+7
+│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.24.3") & múi giờ UTC+7
 │   ├── ket_noi_csdl.py                 # Lớp trừu tượng KhoDuLieu + 3 cài đặt: KhoPostgres, KhoSupabase, KhoTamCucBo
 │   ├── luoc_do.py                      # Các Pydantic BaseModel validate dữ liệu vào/ra cho toàn bộ API
 │   ├── ung_dung.py                     # Khởi tạo FastAPI app, gắn 9 router, /api/suc-khoe & static cục bộ
@@ -146,7 +146,7 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 
 | Method | Đường dẫn | Tham số (Query / Body) | Mô tả ngắn & dữ liệu trả về |
 | --- | --- | --- | --- |
-| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.24.1`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/PIN |
+| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.24.3`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/PIN |
 | `GET` | `/api/xac-thuc/trang-thai` | Không | Trả về `{ yeu_cau_pin, da_dang_nhap }` |
 | `POST` | `/api/xac-thuc/dang-nhap` | Body: `{ ma_pin }` | Đối chiếu PIN, cấp JWT `phien_vo_yeu` vào HttpOnly Cookie (`30` ngày) |
 | `POST` | `/api/xac-thuc/dang-xuat` | Không | Xóa cookie phiên `phien_vo_yeu` |
@@ -226,13 +226,13 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 
 - **Bố cục 5 Tab responsive & Nâng cấp UX (`giao_dien/index.html`, `ung_dung.js`, `bottom_sheet.js`)**:
   - Trên mobile hiển thị 5 tab dưới đáy màn hình (`Trò chuyện`, `Nhắc nhở`, `Thói quen`, `Kế hoạch`, `Thống kê`) kèm **badge đếm số** việc chờ; trên desktop (`>= 1024px`) cố định cột trái `Trò chuyện` và cột phải chuyển giữa `Nhắc & Thói quen`, `Kế hoạch`, `Thống kê`.
-  - **Today Strip (`#today-strip`)**: Dải tóm tắt 1 dòng trượt ngang trên đầu `Trò chuyện` gồm 4 viên thuốc bấm nhảy nhanh (`Thời tiết`, `Nhắc nhở`, `Kế hoạch x/y`, `Chi tiêu hôm nay`), có nút thu gọn/mở rộng.
-  - **Cơ chế "Xem trước – Thêm sau" (`bottom_sheet.js`)**: Ẩn form tạo mới dài khỏi luồng cuộn chính, mở bằng nút nổi **`+` (FAB)** trên mobile hoặc **`+ Thêm mới`** trên desktop; mỗi tab có 1 dòng phụ đề ngắn và **Actionable Empty State** (`+ Thêm mục đầu tiên` & `💬 Nhờ Vợ yêu giúp`).
-  - **Trò chuyện (`khung_chat.js`)**: Hàng chip gợi ý trượt ngang 1 dòng, nút **`+` mở bảng lưới 6 ô thao tác nhanh**, bong bóng typing `"Vợ yêu đang xem và ghi chú..."`, **Toast điều hướng `Xem ngay`** khi AI vừa lưu dữ liệu, đính kèm/nén ảnh (`hinh_anh.js`) và Micro tiếng Việt (`giong_noi.js`).
+  - **Today Strip (`#today-strip`)**: Dải tóm tắt 4 pill siêu gọn (`{nhiệt độ}°`, `{số nhắc}`, `{x}/{y}`, `{chi tiêu}`) dùng icon SVG mảnh & `tabular-nums`, kèm popover chi tiết thời tiết khi bấm vào pill đầu và nút thu gọn `▲` ở rìa phải.
+  - **Cơ chế "Xem trước – Thêm sau" (`bottom_sheet.js`)**: Ẩn form tạo mới dài khỏi luồng cuộn chính, mở bằng nút nổi **`+` (FAB)** (tự ẩn khi danh sách trống) hoặc **`+ Thêm mới`** trên desktop; mỗi tab có 1 dòng phụ đề ngắn và **Actionable Empty State** (`+ Thêm mục đầu tiên` & `💬 Nhờ Vợ yêu giúp`).
+  - **Trò chuyện (`khung_chat.js`)**: Hàng chip gợi ý trượt ngang có fade mờ mép phải (`.cuon-ngang-fade`), ô nhập gọn 3 khối (đưa Micro `giong_noi.js` vào trong mép phải `<textarea>`, nút gửi SVG, bỏ nút Camera rời vì đã có trong menu `+` 6 ô), bong bóng typing `"Vợ yêu đang xem và ghi chú..."`, **Toast điều hướng `Xem ngay`**.
   - **Nhắc nhở (`ung_dung.js`)**: Lọc `Đang chờ` / `Tất cả` / `Đã xong`, hỗ trợ Optimistic UI, nút **`Sửa giờ`** mở form chỉnh nội dung + ngày giờ ngay trong thẻ.
-  - **Thói quen (`ung_dung.js`)**: Check-in hằng ngày, hiển thị `Chuỗi` & `Kỷ lục`, nút `Xóa`.
-  - **Kế hoạch (`ke_hoach_ui.js`)**: 3 mục `Hôm nay` / `Tuần này` / `Tháng này`, thanh điều hướng **`◀` / `▶`** + nút quay nhanh `Hôm nay` để xem & tạo mục cho Hôm qua / Hôm nay / Ngày mai, nút **`Dời khi khác`** chỉnh lại ngày/giờ (tự reset cờ nhắc).
-  - **Thống kê (`thong_ke_ui.js` & `chi_tieu_ui.js`)**: Gồm 2 mục con **`📊 Thói quen` | `💰 Chi tiêu`**, hỗ trợ `moTabTheoTen("thong-ke", { mucCon: "chi-tieu" })` để nhảy thẳng từ Today Strip/Toast/Action Card.
+  - **Thói quen (`ung_dung.js`)**: Thanh tiến độ ngày ở đầu tab, thẻ check-list 2 dòng với vòng tròn check-in lớn (`✓`) + 1 dòng chuỗi/kỷ lục + nút menu **`⋮`** chứa thao tác `Xóa`.
+  - **Kế hoạch (`ke_hoach_ui.js`)**: 3 mục `Hôm nay` / `Tuần này` / `Tháng này`, thanh chọn ngày gọn (ẩn thanh tiến độ khi `0/0`), điều hướng **`◀` / `▶`** + `Hôm nay`, nút **`Dời khi khác`**.
+  - **Thống kê (`thong_ke_ui.js` & `chi_tieu_ui.js`)**: Gồm 2 mục con **`Thói quen` | `Chi tiêu`**; khoảng ngày tiếng Việt `18/12 – 24/12/2026`, biểu đồ **Rounded Bar Chart** tô sáng ngày hôm nay và khoảng đệm đáy `pb-24` tránh thanh điều hướng.
   - **Cài đặt 2 tầng (`⚙️`) & Hướng dẫn nhanh 30 giây (`huong_dan_nhanh.js`)**: Nhóm 1 (Dark Mode, 3 kiểu chuông, Vị trí & Thời tiết rút gọn 1 dòng + nút `Đổi nơi`, `Cách dùng nhanh`, `Cài ứng dụng PWA`); Nhóm 2 thu gọn trong `<details>` (`Thông báo đẩy`, `Báo giờ khi tắt app 24/7`, `Làm mới dữ liệu`, `Khóa PIN`). Modal hướng dẫn 30 giây hiện 1 lần đầu với 4 câu chat mẫu bấm thử trực tiếp.
 - **Action Cards & Dark Mode**:
   - **Action Cards (`khung_chat.js`)**: Phân biệt bằng **viền trái 4px theo màu** (`nhac_nho` xanh dương, `ke_hoach` tím, `thoi_quen` xanh lá, `chi_tieu` cam), bấm vào tiêu đề để nhảy tới tab tương ứng và giữ nguyên các nút thao tác (`[Sửa giờ]`, `[Hủy]`, `[Đã xong]`, `[Dời khi khác]`, `[Sửa]`, `[Xóa]`).

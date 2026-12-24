@@ -222,7 +222,7 @@ export function khoiTaoChiTieuUI({
       const benPhai = document.createElement("div");
       benPhai.className = "shrink-0 text-right";
       const soTien = document.createElement("p");
-      soTien.className = "text-xs font-bold text-chu_dao-600";
+      soTien.className = "text-xs font-bold text-chu_dao-600 tabular-nums";
       soTien.textContent = dinhDangTienVND(item.so_tien);
       benPhai.appendChild(soTien);
 

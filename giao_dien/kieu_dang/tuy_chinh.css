@@ -3,10 +3,21 @@
 :root {
   color-scheme: light;
   --mau-chu-dao: #1A1AFF;
+  --mau-nhan: #1A1AFF;
 }
 
 html.dark {
   color-scheme: dark;
+  --mau-nhan: #3B5BFF;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.cuon-ngang-fade {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
 }
 
 body {
@@ -239,6 +250,18 @@ html.dark .text-amber-800 {
 html.dark .text-rose-600,
 html.dark .text-rose-700 {
   color: #FDA4AF !important;
+}
+
+html.dark .bg-chu_dao-600 {
+  background-color: var(--mau-nhan) !important;
+}
+
+html.dark .hover\:bg-chu_dao-700:hover {
+  background-color: #2E4CE6 !important;
+}
+
+html.dark .bg-slate-800\/90 {
+  background-color: rgba(30, 41, 59, 0.92) !important;
 }
 
 html.dark .hover\:bg-slate-50:hover,

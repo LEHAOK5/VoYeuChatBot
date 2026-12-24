@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-version" content="2026.12.24.2" />
+  <meta name="app-version" content="2026.12.24.3" />
   <meta name="theme-color" content="#1A1AFF" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -151,36 +151,48 @@
       <!-- KHU VỰC 1: TRÒ CHUYỆN -->
       <section id="tab-tro-chuyen" class="flex h-full min-h-0 flex-col lg:col-span-7 lg:border-r lg:border-chu_dao-100">
         <!-- Dải tóm tắt Hôm nay (Today Strip) -->
-        <div id="today-strip" class="border-b border-chu_dao-100 bg-white/90 px-3 py-1.5 sm:px-4">
-          <div class="flex items-center gap-1.5">
-            <div id="today-strip-noi-dung" class="cuon-ngang-an flex flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap">
+        <div id="today-strip" class="relative border-b border-chu_dao-100 bg-white/90 px-3 py-1.5 sm:px-4">
+          <div class="flex items-center justify-between gap-1.5">
+            <div id="today-strip-noi-dung" class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap cuon-ngang-an">
               <button
                 id="pill-thoi-tiet"
                 type="button"
-                class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
+                class="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
               >
-                🌤️ Đang tải...
+                <svg class="h-3.5 w-3.5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-10h-1M4.34 12h-1m15.07 6.36l-.71-.71M6.3 6.3l-.71-.71m12.73 0l-.71.71M6.3 17.7l-.71.71M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                </svg>
+                <span id="pill-thoi-tiet-text">--°</span>
               </button>
               <button
                 id="pill-nhac-nho"
                 type="button"
-                class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
+                class="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
               >
-                ⏰ 0 nhắc nhở
+                <svg class="h-3.5 w-3.5 text-chu_dao-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l2.5 2.5m6.5-2.5a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span id="pill-nhac-nho-text">0</span>
               </button>
               <button
                 id="pill-ke-hoach"
                 type="button"
-                class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
+                class="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
               >
-                📋 0/0 kế hoạch
+                <svg class="h-3.5 w-3.5 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                </svg>
+                <span id="pill-ke-hoach-text">0/0</span>
               </button>
               <button
                 id="pill-chi-tieu"
                 type="button"
-                class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
+                class="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
               >
-                💸 0đ hôm nay
+                <svg class="h-3.5 w-3.5 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+                <span id="pill-chi-tieu-text">0đ</span>
               </button>
             </div>
             <button
@@ -188,10 +200,34 @@
               type="button"
               title="Thu gọn / mở rộng tóm tắt hôm nay"
               aria-label="Thu gọn hoặc mở rộng tóm tắt hôm nay"
-              class="shrink-0 rounded-lg px-1.5 py-1 text-[11px] font-medium text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+              class="shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
             >
               ▲
             </button>
+          </div>
+
+          <!-- Popover chi tiết thời tiết khi bấm vào pill thời tiết -->
+          <div
+            id="popover-thoi-tiet"
+            class="hidden mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-chu_dao-100 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+          >
+            <span id="popover-thoi-tiet-text" class="min-w-0 flex-1 truncate font-medium">Đang tải thời tiết...</span>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <button
+                id="popover-doi-vi-tri"
+                type="button"
+                class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Đổi nơi
+              </button>
+              <button
+                id="popover-hoi-thoi-tiet"
+                type="button"
+                class="rounded-lg bg-chu_dao-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-chu_dao-700"
+              >
+                Hỏi AI
+              </button>
+            </div>
           </div>
         </div>
 
@@ -221,8 +257,8 @@
           Đang nghe giọng nói tiếng Việt... Bấm lại micro để dừng.
         </div>
 
-        <div class="border-t border-chu_dao-100 bg-white px-3 py-2.5 sm:px-4">
-          <div class="cuon-ngang-an mb-2 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5">
+        <div class="vung-an-toan-day border-t border-chu_dao-100 bg-white px-3 pt-2 sm:px-4">
+          <div class="cuon-ngang-an cuon-ngang-fade mb-2 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5 pr-6">
             <button
               type="button"
               data-goi-y="Chào Vợ yêu, hôm nay mình bắt đầu ngày mới nhé!"
@@ -346,45 +382,39 @@
                 type="button"
                 aria-label="Mở menu thao tác nhanh"
                 title="Thao tác nhanh"
-                class="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-base font-bold text-chu_dao-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 sm:h-10 sm:w-10"
+                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-lg font-semibold text-chu_dao-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50"
               >
                 +
               </button>
-              <button
-                id="nut-chon-anh"
-                type="button"
-                aria-label="Đính kèm hoặc chụp ảnh"
-                title="Gửi ảnh thời khóa biểu, hóa đơn, việc cần làm"
-                class="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10"
-              >
-                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-              </button>
-              <button
-                id="nut-micro"
-                type="button"
-                aria-label="Nói tiếng Việt"
-                title="Ra lệnh bằng giọng nói tiếng Việt"
-                class="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10"
-              >
-                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                </svg>
-              </button>
-              <textarea
-                id="o-nhap-tin-nhan"
-                rows="1"
-                placeholder="Nhắn, nói hoặc gửi ảnh cho Vợ yêu..."
-                class="max-h-28 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base text-slate-800 outline-none transition focus:border-chu_dao-400 focus:bg-white focus:ring-2 focus:ring-chu_dao-100 sm:text-sm"
-              ></textarea>
+              <div class="relative flex flex-1 items-end rounded-2xl border border-slate-200 bg-slate-50 pr-1 focus-within:border-chu_dao-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-chu_dao-100">
+                <textarea
+                  id="o-nhap-tin-nhan"
+                  rows="1"
+                  placeholder="Nhắn cho Vợ yêu..."
+                  class="max-h-24 w-full resize-none bg-transparent py-2.5 pl-3.5 pr-1 text-base leading-5 text-slate-800 outline-none sm:text-sm"
+                ></textarea>
+                <button
+                  id="nut-micro"
+                  type="button"
+                  aria-label="Nói tiếng Việt"
+                  title="Ra lệnh bằng giọng nói tiếng Việt"
+                  class="mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-chu_dao-50 hover:text-chu_dao-600"
+                >
+                  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                  </svg>
+                </button>
+              </div>
               <button
                 id="nut-gui-tin-nhan"
                 type="submit"
-                class="inline-flex h-11 shrink-0 items-center justify-center rounded-2xl bg-chu_dao-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-chu_dao-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:h-10"
+                aria-label="Gửi"
+                title="Gửi tin nhắn"
+                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-chu_dao-600 text-white shadow-sm transition hover:bg-chu_dao-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Gửi
+                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6" />
+                </svg>
               </button>
             </form>
           </div>
@@ -462,7 +492,22 @@
               + Thêm mới
             </button>
           </div>
-          <div id="danh-sach-thoi-quen" class="space-y-2.5 pb-16 lg:pb-4"></div>
+
+          <div class="mb-3 rounded-2xl border border-chu_dao-100 bg-white px-3 py-2.5 shadow-sm">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-slate-700">Tiến độ hôm nay</span>
+              <span id="tq-tien-do-so" class="font-semibold text-chu_dao-600 tabular-nums">0/0 (0%)</span>
+            </div>
+            <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                id="tq-thanh-tien-do"
+                class="h-full rounded-full bg-chu_dao-600 transition-all duration-300"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+
+          <div id="danh-sach-thoi-quen" class="space-y-2.5 pb-20 lg:pb-4"></div>
         </section>
         </div>
 
@@ -506,7 +551,7 @@
             </button>
           </div>
 
-          <div class="mb-3.5 rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
+          <div class="mb-3 rounded-2xl border border-chu_dao-100 bg-white px-3 py-2.5 shadow-sm">
             <div class="flex items-center justify-between gap-2 text-xs">
               <div class="flex min-w-0 items-center gap-1.5">
                 <button
@@ -517,7 +562,7 @@
                 >
                   ◀
                 </button>
-                <span id="kh-nhan-ky" class="truncate font-bold text-slate-800">Hôm nay</span>
+                <span id="kh-nhan-ky" class="truncate font-bold text-slate-800 tabular-nums">Hôm nay</span>
                 <button
                   id="kh-ngay-sau"
                   type="button"
@@ -534,9 +579,9 @@
                   Hôm nay
                 </button>
               </div>
-              <span id="kh-thong-ke-so" class="shrink-0 font-semibold text-chu_dao-600">0/0 (0%)</span>
+              <span id="kh-thong-ke-so" class="shrink-0 font-semibold text-chu_dao-600 tabular-nums">0/0 (0%)</span>
             </div>
-            <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div id="kh-thanh-tien-do-boc" class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
                 id="kh-thanh-tien-do"
                 class="h-full rounded-full bg-chu_dao-600 transition-all duration-300"
@@ -566,20 +611,26 @@
             </div>
           </div>
 
-          <div class="mb-4 flex items-center gap-1.5 rounded-2xl border border-chu_dao-100 bg-white p-1 shadow-sm">
+          <div class="mb-3 flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
             <button
               type="button"
               data-muc-tk="thoi-quen"
-              class="nut-muc-tk flex-1 rounded-xl bg-chu_dao-600 px-3 py-2 text-xs font-semibold text-white transition"
+              class="nut-muc-tk inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-chu_dao-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition"
             >
-              📊 Thói quen
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Thói quen</span>
             </button>
             <button
               type="button"
               data-muc-tk="chi-tieu"
-              class="nut-muc-tk flex-1 rounded-xl px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
+              class="nut-muc-tk inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-transparent px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-white/80"
             >
-              💰 Chi tiêu
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+              <span>Chi tiêu</span>
             </button>
           </div>
 
@@ -629,7 +680,7 @@
               Chưa có thói quen nào để thống kê. Hãy thêm thói quen ở mục Thói quen nhé!
             </div>
 
-            <div id="tk-khung-bieu-do" class="space-y-4 pb-4">
+            <div id="tk-khung-bieu-do" class="space-y-4 pb-24 lg:pb-4">
               <div class="rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
                 <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                   Tỷ lệ hoàn thành theo ngày
@@ -650,7 +701,7 @@
             </div>
           </div>
 
-          <div id="tk-panel-chi-tieu" class="hidden space-y-4 pb-4">
+          <div id="tk-panel-chi-tieu" class="hidden space-y-4 pb-24 lg:pb-4">
             <div class="rounded-2xl border border-chu_dao-100 bg-white p-3.5 shadow-sm">
               <div class="flex items-center justify-between gap-2">
                 <div>
@@ -751,8 +802,8 @@
         id="nut-fab-them"
         type="button"
         aria-label="Thêm mục mới"
-        class="hidden fixed bottom-20 right-4 z-30 h-13 w-13 items-center justify-center rounded-full bg-chu_dao-600 text-2xl font-bold text-white shadow-lg transition hover:bg-chu_dao-700 active:scale-95 lg:hidden"
-        style="height: 52px; width: 52px;"
+        class="hidden fixed right-4 z-30 items-center justify-center rounded-full bg-chu_dao-600 text-2xl font-bold text-white shadow-lg transition hover:bg-chu_dao-700 active:scale-95 lg:hidden"
+        style="height: 52px; width: 52px; bottom: calc(4.75rem + env(safe-area-inset-bottom));"
       >
         +
       </button>

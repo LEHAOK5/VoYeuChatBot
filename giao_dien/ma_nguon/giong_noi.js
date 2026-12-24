@@ -16,8 +16,8 @@ export function khoiTaoGiongNoi({ inputEl, nutMicroEl, trangThaiEl, khiCoLoi }) 
     }
     nutMicroEl.setAttribute("aria-pressed", dangChay ? "true" : "false");
     nutMicroEl.className = dangChay
-      ? "inline-flex h-11 w-10 shrink-0 animate-pulse items-center justify-center rounded-2xl border border-rose-300 bg-rose-50 text-rose-600 shadow-sm transition sm:h-10 sm:w-10"
-      : "inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-chu_dao-300 hover:bg-chu_dao-50 hover:text-chu_dao-600 sm:h-10 sm:w-10";
+      ? "mb-1 inline-flex h-8 w-8 shrink-0 animate-pulse items-center justify-center rounded-xl bg-rose-50 text-rose-600 transition"
+      : "mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-chu_dao-50 hover:text-chu_dao-600";
   }
 
   function dungNghe() {
