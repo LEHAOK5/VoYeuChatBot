@@ -262,3 +262,34 @@ export function capNhatNganSachChiTieu(duLieu) {
     body: JSON.stringify(duLieu),
   });
 }
+
+export function layDanhSachChiTieuDinhKy() {
+  return goiApi("/api/chi-tieu/dinh-ky");
+}
+
+export function taoChiTieuDinhKy(duLieu) {
+  return goiApi("/api/chi-tieu/dinh-ky", {
+    method: "POST",
+    body: JSON.stringify(duLieu),
+  });
+}
+
+export function capNhatChiTieuDinhKy(ma, duLieu) {
+  return goiApi(`/api/chi-tieu/dinh-ky/${ma}`, {
+    method: "PATCH",
+    body: JSON.stringify(duLieu),
+  });
+}
+
+export function xoaChiTieuDinhKy(ma) {
+  return goiApi(`/api/chi-tieu/dinh-ky/${ma}`, {
+    method: "DELETE",
+  });
+}
+
+export function ghiDinhKyThangNay(ma, duLieu = {}) {
+  return goiApi(`/api/chi-tieu/dinh-ky/${ma}/ghi-thang-nay`, {
+    method: "POST",
+    body: JSON.stringify(duLieu),
+  });
+}

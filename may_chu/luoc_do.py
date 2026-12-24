@@ -338,5 +338,53 @@ class ThongKeChiTieuPhanHoi(BaseModel):
     han_muc_thang: int
     con_lai: int
     ty_le_phan_tram: float
+    so_ngay_con_lai: int
+    muc_chi_an_toan_ngay: int
+    da_vuot_ngan_sach: bool
     theo_danh_muc: list[ThongKeTheoDanhMucPhanHoi]
     giao_dich_gan_day: list[ChiTieuPhanHoi]
+
+
+class TaoChiTieuDinhKyYeuCau(BaseModel):
+    mo_ta: str = Field(..., min_length=1, max_length=300)
+    so_tien: int = Field(..., gt=0, le=1_000_000_000)
+    danh_muc: str = Field(default="nha_cua", max_length=50)
+    ngay_trong_thang: int = Field(default=1, ge=1, le=31)
+    tu_dong_ghi: bool = False
+
+    @field_validator("danh_muc")
+    @classmethod
+    def chuan_hoa_danh_muc(cls, v: str) -> str:
+        return chuan_hoa_danh_muc_chi_tieu(v)
+
+
+class CapNhatChiTieuDinhKyYeuCau(BaseModel):
+    mo_ta: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    so_tien: Optional[int] = Field(default=None, gt=0, le=1_000_000_000)
+    danh_muc: Optional[str] = Field(default=None, max_length=50)
+    ngay_trong_thang: Optional[int] = Field(default=None, ge=1, le=31)
+    tu_dong_ghi: Optional[bool] = None
+    dang_hoat_dong: Optional[bool] = None
+
+    @field_validator("danh_muc")
+    @classmethod
+    def chuan_hoa_danh_muc(cls, v: Optional[str]) -> Optional[str]:
+        return chuan_hoa_danh_muc_chi_tieu(v) if v is not None else None
+
+
+class GhiDinhKyThangNayYeuCau(BaseModel):
+    so_tien_thuc_te: Optional[int] = Field(default=None, gt=0, le=1_000_000_000)
+    ghi_de: bool = False
+
+
+class ChiTieuDinhKyPhanHoi(BaseModel):
+    ma: int
+    mo_ta: str
+    so_tien: int
+    danh_muc: DanhMucChiTieu
+    ngay_trong_thang: int
+    tu_dong_ghi: bool
+    thang_da_xu_ly: Optional[str] = None
+    da_ghi_thang_nay: bool = False
+    dang_hoat_dong: bool
+    thoi_gian_tao: datetime

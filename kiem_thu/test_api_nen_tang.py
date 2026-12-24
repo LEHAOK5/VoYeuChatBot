@@ -1572,3 +1572,146 @@ def test_ai_tool_chi_tieu_va_tong_ket_toi(kho_tam: KhoTamCucBo, monkeypatch: pyt
     tin_nhan_cuoi = kho_tam.lay_tin_nhan()[-1]
     assert "Chi tiêu hôm nay: 2,500,000đ" in tin_nhan_cuoi["noi_dung"]
     cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_safe_to_spend_va_xuat_csv_va_xac_thuc(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    hom_nay = cau_hinh.ngay_hom_nay_vn()
+    thang = hom_nay.strftime("%Y-%m")
+
+    client.put("/api/chi-tieu/ngan-sach", json={"thang_nam": thang, "han_muc_thang": 3_000_000})
+    client.post(
+        "/api/chi-tieu",
+        json={"so_tien": 150000, "danh_muc": "an_uong", "mo_ta": "Bún bò Huế", "ngay_chi": hom_nay.isoformat()},
+    )
+
+    tk = client.get(f"/api/chi-tieu/thong-ke?thang={thang}").json()
+    assert tk["so_ngay_con_lai"] >= 1
+    assert tk["muc_chi_an_toan_ngay"] == round((3_000_000 - 150000) / tk["so_ngay_con_lai"])
+    assert tk["da_vuot_ngan_sach"] is False
+
+    # Kiểm tra xuất CSV UTF-8 BOM
+    csv_res = client.get(f"/api/chi-tieu/xuat-csv?thang={thang}")
+    assert csv_res.status_code == 200
+    assert "text/csv" in csv_res.headers["content-type"]
+    assert csv_res.text.startswith("\ufeffMã,Ngày chi,Danh mục,Mô tả,Số tiền (VNĐ)")
+    assert "Ăn uống,Bún bò Huế,150000" in csv_res.text
+
+    # Kiểm tra yeu_cau_xac_thuc khi bật MA_PIN_CA_NHAN
+    monkeypatch.setenv("MA_PIN_CA_NHAN", "1234")
+    cau_hinh.lay_cai_dat.cache_clear()
+    assert client.get("/api/chi-tieu").status_code == 401
+    assert client.get(f"/api/chi-tieu/xuat-csv?thang={thang}").status_code == 401
+    assert client.get("/api/chi-tieu/dinh-ky").status_code == 401
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+def test_chi_tieu_dinh_ky_va_tu_dong_lap_lich(
+    client: TestClient,
+    kho_tam: KhoTamCucBo,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    hom_nay = cau_hinh.ngay_hom_nay_vn()
+    res_dk1 = client.post(
+        "/api/chi-tieu/dinh-ky",
+        json={
+            "mo_ta": "Tiền trọ",
+            "so_tien": 2500000,
+            "danh_muc": "nha_cua",
+            "ngay_trong_thang": 1,
+            "tu_dong_ghi": True,
+        },
+    )
+    assert res_dk1.status_code == 201
+    dk1 = res_dk1.json()
+    assert dk1["da_ghi_thang_nay"] is False
+
+    res_dk2 = client.post(
+        "/api/chi-tieu/dinh-ky",
+        json={
+            "mo_ta": "Internet",
+            "so_tien": 220000,
+            "danh_muc": "nha_cua",
+            "ngay_trong_thang": 1,
+            "tu_dong_ghi": False,
+        },
+    )
+    assert res_dk2.status_code == 201
+    dk2 = res_dk2.json()
+
+    # Chạy lap_lich.xu_ly_chi_tieu_dinh_ky_den_han -> 1 tự ghi, 1 nhắc xác nhận
+    cau_hinh.lay_cai_dat.cache_clear()
+    cai_dat = cau_hinh.lay_cai_dat()
+    kq_lich = lap_lich.xu_ly_chi_tieu_dinh_ky_den_han(kho_tam, cai_dat)
+    assert kq_lich["so_tu_dong_ghi"] == 1
+    assert kq_lich["so_nhac_xac_nhan"] == 1
+    assert len(kho_tam.liet_ke_chi_tieu(ngay=hom_nay)) == 1
+
+    # Chạy lại lần 2 trong cùng tháng -> chống trùng tuyệt đối
+    kq_lich_2 = lap_lich.xu_ly_chi_tieu_dinh_ky_den_han(kho_tam, cai_dat)
+    assert kq_lich_2["so_tu_dong_ghi"] == 0
+    assert kq_lich_2["so_nhac_xac_nhan"] == 0
+
+    # Ghi 1 chạm khi đã xử lý -> 409 Conflict
+    assert client.post(f"/api/chi-tieu/dinh-ky/{dk1['ma']}/ghi-thang-nay", json={}).status_code == 409
+    # Ghi đè với số tiền thực tế khác
+    res_ghi_de = client.post(
+        f"/api/chi-tieu/dinh-ky/{dk2['ma']}/ghi-thang-nay",
+        json={"so_tien_thuc_te": 250000, "ghi_de": True},
+    )
+    assert res_ghi_de.status_code == 200
+    assert res_ghi_de.json()["so_tien"] == 250000
+
+    # Sửa & xóa định kỳ
+    res_sua = client.patch(f"/api/chi-tieu/dinh-ky/{dk1['ma']}", json={"so_tien": 2600000})
+    assert res_sua.status_code == 200
+    assert res_sua.json()["so_tien"] == 2600000
+    assert client.delete(f"/api/chi-tieu/dinh-ky/{dk1['ma']}").status_code == 200
+
+
+def test_ai_tools_18_sua_xoa_va_can_lam_ro(kho_tam: KhoTamCucBo):
+    co_thay_doi = [False]
+    hanh_dong: list[dict] = []
+    danh_sach, ban_do = xu_ly_ai._tao_bo_cong_cu(kho_tam, co_thay_doi, hanh_dong)
+    assert len(danh_sach) == 18
+
+    # Tạo 2 khoản chi có cùng từ khóa "Cơm" để test can_lam_ro
+    ban_do["ghi_nhan_chi_tieu"](
+        [
+            {"so_tien": 35000, "danh_muc": "an_uong", "mo_ta": "Cơm sườn"},
+            {"so_tien": 40000, "danh_muc": "an_uong", "mo_ta": "Cơm gà"},
+        ]
+    )
+    kq_trung = ban_do["sua_chi_tieu"](tu_khoa="Cơm", so_tien_moi=45000)
+    assert kq_trung["thanh_cong"] is False
+    assert kq_trung["can_lam_ro"] is True
+    assert len(kq_trung["danh_sach_trung"]) == 2
+
+    # Sửa chính xác theo từ khóa duy nhất
+    kq_sua_ct = ban_do["sua_chi_tieu"](tu_khoa="Cơm gà", so_tien_moi=50000)
+    assert kq_sua_ct["thanh_cong"] is True
+    assert kq_sua_ct["so_tien"] == 50000
+
+    # Nhắc nhở: tạo -> sửa -> xóa
+    ban_do["tao_nhac_nho"]("Uống thuốc", "2026-12-25T20:00:00+07:00", "khong")
+    kq_sua_nn = ban_do["sua_nhac_nho"](tu_khoa="Uống thuốc", thoi_gian_nhac_moi="2026-12-25T20:30:00+07:00")
+    assert kq_sua_nn["thanh_cong"] is True
+    assert "20:30" in kq_sua_nn["thoi_gian_nhac"]
+    kq_xoa_nn = ban_do["xoa_nhac_nho"](tu_khoa="Uống thuốc")
+    assert kq_xoa_nn["thanh_cong"] is True
+
+    # Kế hoạch: tạo -> sửa -> xóa
+    ban_do["tao_ke_hoach"]("Đi khám răng", "ngay", "cao", "2026-12-25")
+    kq_sua_kh = ban_do["sua_ke_hoach"](tu_khoa="khám răng", gio_bat_dau_moi="09:00", gio_ket_thuc_moi="10:00")
+    assert kq_sua_kh["thanh_cong"] is True
+    assert kq_sua_kh["gio_bat_dau"] == "09:00"
+    kq_xoa_kh = ban_do["xoa_ke_hoach"](tu_khoa="khám răng")
+    assert kq_xoa_kh["thanh_cong"] is True
+
+    # Tạo chi tiêu định kỳ qua AI
+    kq_dk = ban_do["tao_chi_tieu_dinh_ky"]("Gói 4G", 90000, "nha_cua", 15, True)
+    assert kq_dk["thanh_cong"] is True
+    assert kq_dk["ngay_trong_thang"] == 15

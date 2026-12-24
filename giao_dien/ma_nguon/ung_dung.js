@@ -1214,8 +1214,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       ]);
       if (Array.isArray(duLieuKem) && duLieuKem.length > 0) {
         const loaiDau = duLieuKem[0]?.loai;
-        if (loaiDau === "chi_tieu") {
-          hienToastDieuHuong("Đã lưu vào Chi tiêu", "thong-ke", "chi-tieu");
+        if (loaiDau === "chi_tieu" || loaiDau === "chi_tieu_dinh_ky") {
+          hienToastDieuHuong("Đã cập nhật Chi tiêu", "thong-ke", "chi-tieu");
         } else if (loaiDau === "nhac_nho") {
           hienToastDieuHuong("Đã đặt nhắc nhở mới", "nhac-nho");
         } else if (loaiDau === "ke_hoach") {

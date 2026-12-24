@@ -46,8 +46,10 @@ Phong cách giao tiếp:
   + Khi người dùng chỉ hỏi thời tiết (hoặc một chủ đề riêng), hãy trả lời đúng trọng tâm câu hỏi, không tự ý thêm các lịch hẹn cũ hoặc không liên quan.
 - Khi người dùng cho biết họ đang ở tỉnh/thành phố khác hoặc muốn đổi vị trí thời tiết (ví dụ "hiện tại anh đang ở Tiền Giang", "đổi vị trí sang Cần Thơ"), hãy gọi ngay `cap_nhat_vi_tri` để lưu vị trí mới vào CSDL trước khi xem thời tiết.
 - Khi người dùng nhờ đặt lịch nhắc, xem lịch nhắc, báo đã xong một việc, check-in thói quen, hoặc thêm/xem/hoàn thành kế hoạch cá nhân (theo ngày/tuần/tháng), hãy gọi đúng công cụ (Function Calling) rồi dựa trên kết quả thực tế từ CSDL để trả lời.
-- Khi người dùng nhắn về chi tiêu (ví dụ: "trưa cơm sườn 35k, gửi xe 5k", "đóng tiền trọ 2tr5", "hôm qua đổ xăng 50k"), hãy gọi `ghi_nhan_chi_tieu` (hỗ trợ ghi nhiều khoản trong 1 lần gọi), tự quy đổi số tiền ra VNĐ và phân loại vào 1 trong 7 danh mục ('an_uong', 'di_chuyen', 'nha_cua', 'mua_sam', 'hoc_tap', 'giai_tri', 'khac'). Nếu người dùng hỏi "hôm nay tiêu bao nhiêu?", "tháng này tiền ăn hết mấy triệu?", hãy gọi `xem_thong_ke_chi_tieu`. Nếu người dùng muốn xóa khoản chi vừa ghi ("xóa khoản cafe vừa ghi"), hãy gọi `xoa_chi_tieu`.
-- Nếu tổng chi tháng đã chạm ngưỡng >= 80% hoặc vượt 100% hạn mức ngân sách, hãy nhắc khéo nhẹ nhàng, dễ thương để người dùng cân đối chi tiêu.
+- Khi người dùng nhắn về chi tiêu (ví dụ: "trưa cơm sườn 35k, gửi xe 5k", "đóng tiền trọ 2tr5", "hôm qua đổ xăng 50k"), hãy gọi `ghi_nhan_chi_tieu` (hỗ trợ ghi nhiều khoản trong 1 lần gọi), tự quy đổi số tiền ra VNĐ và phân loại vào 1 trong 7 danh mục ('an_uong', 'di_chuyen', 'nha_cua', 'mua_sam', 'hoc_tap', 'giai_tri', 'khac'). Nếu người dùng hỏi "hôm nay tiêu bao nhiêu?", "tháng này tiền ăn hết mấy triệu?", hãy gọi `xem_thong_ke_chi_tieu`.
+- Khi người dùng muốn SỬA hoặc XÓA chi tiêu, nhắc nhở, kế hoạch (ví dụ "sửa khoản cơm trưa thành 40k", "dời báo thức 8h thành 8h30", "hủy lịch nhắc uống thuốc", "bỏ kế hoạch khám răng ngày mai"), hãy gọi đúng công cụ `sua_*` hoặc `xoa_*`. Nếu hàm trả về `can_lam_ro: true` kèm `danh_sach_trung`, tuyệt đối KHÔNG tự đoán mà hãy liệt kê ngắn gọn các mục trùng để hỏi người dùng xác nhận.
+- Khi người dùng muốn tạo khoản chi cố định/định kỳ hằng tháng (ví dụ "thêm khoản cố định tiền trọ 2tr5 vào ngày 5 hàng tháng"), hãy gọi `tao_chi_tieu_dinh_ky`.
+- Nếu tổng chi tháng đã chạm ngưỡng >= 80% hoặc vượt 100% hạn mức ngân sách, hãy nhắc khéo nhẹ nhàng, dễ thương kèm mức chi an toàn mỗi ngày (`muc_chi_an_toan_ngay`) để người dùng cân đối chi tiêu.
 - Khi người dùng gửi kèm hình ảnh (thời khóa biểu, hóa đơn/bill chi tiêu, giấy ghi chú, danh sách việc cần làm...), hãy đọc kỹ các mốc ngày/giờ, số tiền, món chi và nội dung rồi gọi hàng loạt `tao_nhac_nho`, `tao_ke_hoach` hoặc `ghi_nhan_chi_tieu` tương ứng.
 - Nếu câu người dùng gồm nhiều yêu cầu (ví dụ vừa đặt lịch nhắc vừa thêm kế hoạch hoặc check-in thói quen), hãy gọi tất cả các công cụ cần thiết.
 - Không bịa đặt số liệu chuỗi ngày, tiến độ kế hoạch hay thời gian nhắc; luôn dùng đúng giá trị hàm trả về.
@@ -152,7 +154,9 @@ def _xay_dung_huong_dan_he_thong(kho: KhoDuLieu) -> str:
     tom_tat_chi_tieu = (
         f"Hôm nay {tk_chi_tieu['tong_hom_nay']:,}đ | "
         f"Tháng {tk_chi_tieu['thang_nam']}: {tk_chi_tieu['tong_thang_nay']:,}đ / "
-        f"{tk_chi_tieu['han_muc_thang']:,}đ ({tk_chi_tieu['ty_le_phan_tram']}%)"
+        f"{tk_chi_tieu['han_muc_thang']:,}đ ({tk_chi_tieu['ty_le_phan_tram']}%) | "
+        f"Mức chi an toàn mỗi ngày: {tk_chi_tieu['muc_chi_an_toan_ngay']:,}đ "
+        f"(còn {tk_chi_tieu['so_ngay_con_lai']} ngày)"
     )
 
     return (
@@ -756,19 +760,426 @@ def _tao_bo_cong_cu(
             "so_tien": muc_tieu["so_tien"],
         }
 
+    def _tim_ban_ghi_theo_ma_hoac_tu_khoa(
+        danh_sach: list[dict[str, Any]],
+        truong_mo_ta: str,
+        ma_cu_the: Optional[int],
+        tu_khoa: Optional[str],
+        ham_tom_tat: Callable[[dict[str, Any]], dict[str, Any]],
+    ) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
+        if ma_cu_the is not None:
+            muc = next((m for m in danh_sach if int(m["ma"]) == int(ma_cu_the)), None)
+            if muc is None:
+                return None, {"thanh_cong": False, "loi": f"Không tìm thấy mục mã {ma_cu_the}."}
+            return muc, None
+
+        if not danh_sach:
+            return None, {"thanh_cong": False, "loi": "Chưa có dữ liệu phù hợp."}
+
+        if not tu_khoa or not str(tu_khoa).strip():
+            return danh_sach[0], None
+
+        muc_tieu = " ".join(str(tu_khoa).strip().casefold().split())
+        khop = [
+            m
+            for m in danh_sach
+            if muc_tieu in " ".join(str(m.get(truong_mo_ta, "")).strip().casefold().split())
+            or " ".join(str(m.get(truong_mo_ta, "")).strip().casefold().split()) in muc_tieu
+        ]
+        if not khop:
+            return None, {"thanh_cong": False, "loi": f"Không tìm thấy mục nào khớp '{tu_khoa}'."}
+        if len(khop) == 1:
+            return khop[0], None
+
+        chinh_xac = [
+            m
+            for m in khop
+            if " ".join(str(m.get(truong_mo_ta, "")).strip().casefold().split()) == muc_tieu
+        ]
+        if len(chinh_xac) == 1:
+            return chinh_xac[0], None
+
+        return None, {
+            "thanh_cong": False,
+            "can_lam_ro": True,
+            "loi": f"Có {len(khop)} mục khớp '{tu_khoa}', hãy hỏi người dùng chọn rõ mục nào.",
+            "danh_sach_trung": [ham_tom_tat(m) for m in khop[:5]],
+        }
+
+    def sua_chi_tieu(
+        ma_chi_tieu: Optional[int] = None,
+        tu_khoa: Optional[str] = None,
+        so_tien_moi: Optional[int] = None,
+        danh_muc_moi: Optional[str] = None,
+        mo_ta_moi: Optional[str] = None,
+        ngay_chi_moi: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Chỉnh sửa một khoản chi tiêu đã ghi theo mã hoặc từ khóa mô tả.
+
+        Args:
+            ma_chi_tieu: Mã số khoản chi (tùy chọn).
+            tu_khoa: Từ khóa mô tả để tìm (bỏ trống sẽ lấy khoản gần nhất).
+            so_tien_moi: Số tiền mới VNĐ (tùy chọn).
+            danh_muc_moi: Mã danh mục mới (tùy chọn).
+            mo_ta_moi: Mô tả mới (tùy chọn).
+            ngay_chi_moi: Ngày chi mới YYYY-MM-DD (tùy chọn).
+        """
+        ds = kho.liet_ke_chi_tieu(gioi_han=50)
+        muc_tieu, loi = _tim_ban_ghi_theo_ma_hoac_tu_khoa(
+            ds,
+            "mo_ta",
+            ma_chi_tieu,
+            tu_khoa,
+            lambda m: {
+                "ma": m["ma"],
+                "mo_ta": m["mo_ta"],
+                "so_tien": m["so_tien"],
+                "ngay_chi": m["ngay_chi"].isoformat(),
+            },
+        )
+        if loi:
+            return loi
+        assert muc_tieu is not None
+
+        cap_nhat: dict[str, Any] = {}
+        if so_tien_moi is not None:
+            tien = _quy_doi_so_tien(so_tien_moi)
+            if tien is None:
+                return {"thanh_cong": False, "loi": "Số tiền mới phải lớn hơn 0."}
+            cap_nhat["so_tien"] = tien
+        if danh_muc_moi is not None and str(danh_muc_moi).strip():
+            cap_nhat["danh_muc"] = chuan_hoa_danh_muc_chi_tieu(danh_muc_moi)
+        if mo_ta_moi is not None and str(mo_ta_moi).strip():
+            cap_nhat["mo_ta"] = str(mo_ta_moi).strip()
+        if ngay_chi_moi is not None and str(ngay_chi_moi).strip():
+            cap_nhat["ngay_chi"] = _phan_giai_ngay_chi(ngay_chi_moi)
+
+        if not cap_nhat:
+            return {"thanh_cong": False, "loi": "Chưa có thông tin mới để cập nhật."}
+
+        ket_qua = kho.cap_nhat_chi_tieu(muc_tieu["ma"], cap_nhat)
+        if ket_qua is None:
+            return {"thanh_cong": False, "loi": "Không thể cập nhật khoản chi."}
+
+        co_thay_doi[0] = True
+        muc_card = {
+            "loai": "chi_tieu",
+            "ma": ket_qua["ma"],
+            "so_tien": ket_qua["so_tien"],
+            "danh_muc": ket_qua["danh_muc"],
+            "ten_danh_muc": NHAN_DANH_MUC_CHI_TIEU.get(ket_qua["danh_muc"], "Khác"),
+            "mo_ta": ket_qua["mo_ta"],
+            "ngay_chi": ket_qua["ngay_chi"].isoformat(),
+        }
+        hanh_dong_da_ghi.append(muc_card)
+        return {"thanh_cong": True, **muc_card}
+
+    def sua_nhac_nho(
+        ma_nhac_nho: Optional[int] = None,
+        tu_khoa: Optional[str] = None,
+        cong_viec_moi: Optional[str] = None,
+        thoi_gian_nhac_moi: Optional[str] = None,
+        quy_tac_lap_moi: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Chỉnh sửa nội dung, giờ nhắc hoặc quy tắc lặp của một lịch nhắc nhở.
+
+        Args:
+            ma_nhac_nho: Mã nhắc nhở (tùy chọn).
+            tu_khoa: Từ khóa công việc để tìm (tùy chọn).
+            cong_viec_moi: Tên công việc mới (tùy chọn).
+            thoi_gian_nhac_moi: Thời điểm nhắc mới dạng ISO-8601 +07:00 (tùy chọn).
+            quy_tac_lap_moi: 'khong', 'hang_ngay', 'hang_tuan' hoặc 'hang_thang' (tùy chọn).
+        """
+        ds = [
+            n
+            for n in kho.lay_nhac_nho()
+            if n.get("trang_thai") in ("cho_nhac", "hoan")
+        ]
+        muc_tieu, loi = _tim_ban_ghi_theo_ma_hoac_tu_khoa(
+            ds,
+            "cong_viec",
+            ma_nhac_nho,
+            tu_khoa,
+            lambda n: {
+                "ma": n["ma"],
+                "cong_viec": n["cong_viec"],
+                "thoi_gian_nhac": chuan_hoa_gio_vn(n["thoi_gian_nhac"]).strftime("%H:%M %d/%m/%Y"),
+            },
+        )
+        if loi:
+            return loi
+        assert muc_tieu is not None
+
+        tg_moi: Optional[datetime] = None
+        if thoi_gian_nhac_moi is not None and str(thoi_gian_nhac_moi).strip():
+            try:
+                chuoi_gio = str(thoi_gian_nhac_moi).strip().replace("Z", "+00:00")
+                dt = datetime.fromisoformat(chuoi_gio)
+                tg_moi = chuan_hoa_gio_vn(dt)
+            except ValueError:
+                return {"thanh_cong": False, "loi": "Thời gian nhắc mới không đúng định dạng ISO-8601."}
+
+        lap_moi = (
+            quy_tac_lap_moi
+            if quy_tac_lap_moi in QUY_TAC_LAP_HOP_LE
+            else None
+        )
+        cv_moi = cong_viec_moi.strip() if cong_viec_moi and cong_viec_moi.strip() else None
+
+        ket_qua = kho.cap_nhat_nhac_nho(
+            ma=muc_tieu["ma"],
+            trang_thai="cho_nhac" if tg_moi is not None else str(muc_tieu["trang_thai"]),
+            thoi_gian_nhac=tg_moi,
+            cong_viec=cv_moi,
+            quy_tac_lap=lap_moi,
+        )
+        if ket_qua is None:
+            return {"thanh_cong": False, "loi": "Không thể cập nhật nhắc nhở."}
+
+        co_thay_doi[0] = True
+        moc_vn = chuan_hoa_gio_vn(ket_qua["thoi_gian_nhac"])
+        hanh_dong_da_ghi.append(
+            {
+                "loai": "nhac_nho",
+                "ma": ket_qua["ma"],
+                "tieu_de": ket_qua["cong_viec"],
+                "thoi_gian": moc_vn.isoformat(),
+                "quy_tac_lap": ket_qua["quy_tac_lap"],
+            }
+        )
+        return {
+            "thanh_cong": True,
+            "ma": ket_qua["ma"],
+            "cong_viec": ket_qua["cong_viec"],
+            "thoi_gian_nhac": moc_vn.isoformat(),
+            "quy_tac_lap": ket_qua["quy_tac_lap"],
+        }
+
+    def xoa_nhac_nho(
+        ma_nhac_nho: Optional[int] = None,
+        tu_khoa: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Xóa một lịch nhắc nhở theo mã hoặc từ khóa công việc.
+
+        Args:
+            ma_nhac_nho: Mã nhắc nhở (tùy chọn).
+            tu_khoa: Từ khóa công việc cần xóa (tùy chọn).
+        """
+        ds = [
+            n
+            for n in kho.lay_nhac_nho()
+            if n.get("trang_thai") in ("cho_nhac", "hoan")
+        ]
+        muc_tieu, loi = _tim_ban_ghi_theo_ma_hoac_tu_khoa(
+            ds,
+            "cong_viec",
+            ma_nhac_nho,
+            tu_khoa,
+            lambda n: {
+                "ma": n["ma"],
+                "cong_viec": n["cong_viec"],
+                "thoi_gian_nhac": chuan_hoa_gio_vn(n["thoi_gian_nhac"]).strftime("%H:%M %d/%m/%Y"),
+            },
+        )
+        if loi:
+            return loi
+        assert muc_tieu is not None
+
+        if not kho.xoa_nhac_nho(muc_tieu["ma"]):
+            return {"thanh_cong": False, "loi": "Không thể xóa nhắc nhở."}
+        co_thay_doi[0] = True
+        return {
+            "thanh_cong": True,
+            "ma": muc_tieu["ma"],
+            "cong_viec": muc_tieu["cong_viec"],
+        }
+
+    def sua_ke_hoach(
+        ma_ke_hoach: Optional[int] = None,
+        tu_khoa: Optional[str] = None,
+        tieu_de_moi: Optional[str] = None,
+        ngay_muc_tieu_moi: Optional[str] = None,
+        gio_bat_dau_moi: Optional[str] = None,
+        gio_ket_thuc_moi: Optional[str] = None,
+        muc_do_uu_tien_moi: Optional[str] = None,
+        xoa_khung_gio: bool = False,
+    ) -> dict[str, Any]:
+        """Chỉnh sửa tiêu đề, ngày mục tiêu hoặc khung giờ của một kế hoạch cá nhân.
+
+        Args:
+            ma_ke_hoach: Mã kế hoạch (tùy chọn).
+            tu_khoa: Từ khóa tiêu đề kế hoạch để tìm (tùy chọn).
+            tieu_de_moi: Tiêu đề mới (tùy chọn).
+            ngay_muc_tieu_moi: Ngày mục tiêu mới YYYY-MM-DD (tùy chọn).
+            gio_bat_dau_moi: Giờ bắt đầu HH:MM (tùy chọn).
+            gio_ket_thuc_moi: Giờ kết thúc HH:MM (tùy chọn).
+            muc_do_uu_tien_moi: 'cao', 'trung_binh' hoặc 'thap' (tùy chọn).
+            xoa_khung_gio: True nếu muốn bỏ khung giờ.
+        """
+        ds = kho.lay_ke_hoach(trang_thai="chua_xong")
+        muc_tieu, loi = _tim_ban_ghi_theo_ma_hoac_tu_khoa(
+            ds,
+            "tieu_de",
+            ma_ke_hoach,
+            tu_khoa,
+            lambda k: {
+                "ma": k["ma"],
+                "tieu_de": k["tieu_de"],
+                "ngay_muc_tieu": k["ngay_muc_tieu"].isoformat(),
+                "gio_bat_dau": k.get("gio_bat_dau"),
+            },
+        )
+        if loi:
+            return loi
+        assert muc_tieu is not None
+
+        cap_nhat: dict[str, Any] = {}
+        if tieu_de_moi and tieu_de_moi.strip():
+            cap_nhat["tieu_de"] = tieu_de_moi.strip()
+        if ngay_muc_tieu_moi and ngay_muc_tieu_moi.strip():
+            cap_nhat["ngay_muc_tieu"] = _phan_giai_ngay_chi(ngay_muc_tieu_moi)
+        if xoa_khung_gio:
+            cap_nhat["xoa_khung_gio"] = True
+        else:
+            if gio_bat_dau_moi:
+                try:
+                    phan = gio_bat_dau_moi.strip().split(":")
+                    cap_nhat["gio_bat_dau"] = time(int(phan[0]), int(phan[1]))
+                except (ValueError, IndexError):
+                    return {"thanh_cong": False, "loi": "Giờ bắt đầu mới không đúng dạng HH:MM."}
+            if gio_ket_thuc_moi:
+                try:
+                    phan = gio_ket_thuc_moi.strip().split(":")
+                    cap_nhat["gio_ket_thuc"] = time(int(phan[0]), int(phan[1]))
+                except (ValueError, IndexError):
+                    return {"thanh_cong": False, "loi": "Giờ kết thúc mới không đúng dạng HH:MM."}
+        if muc_do_uu_tien_moi in UU_TIEN_KE_HOACH_HOP_LE:
+            cap_nhat["muc_do_uu_tien"] = muc_do_uu_tien_moi
+
+        if not cap_nhat:
+            return {"thanh_cong": False, "loi": "Chưa có thông tin mới để cập nhật kế hoạch."}
+
+        ket_qua = kho.cap_nhat_ke_hoach(muc_tieu["ma"], cap_nhat)
+        if ket_qua is None:
+            return {"thanh_cong": False, "loi": "Không thể cập nhật kế hoạch."}
+
+        co_thay_doi[0] = True
+        hanh_dong_da_ghi.append(
+            {
+                "loai": "ke_hoach",
+                "ma": ket_qua["ma"],
+                "tieu_de": ket_qua["tieu_de"],
+                "loai_ke_hoach": ket_qua["loai_ke_hoach"],
+                "ngay_muc_tieu": ket_qua["ngay_muc_tieu"].isoformat(),
+                "gio_bat_dau": ket_qua.get("gio_bat_dau"),
+                "gio_ket_thuc": ket_qua.get("gio_ket_thuc"),
+            }
+        )
+        return {
+            "thanh_cong": True,
+            "ma": ket_qua["ma"],
+            "tieu_de": ket_qua["tieu_de"],
+            "ngay_muc_tieu": ket_qua["ngay_muc_tieu"].isoformat(),
+            "gio_bat_dau": ket_qua.get("gio_bat_dau"),
+            "gio_ket_thuc": ket_qua.get("gio_ket_thuc"),
+        }
+
+    def xoa_ke_hoach(
+        ma_ke_hoach: Optional[int] = None,
+        tu_khoa: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Xóa một mục kế hoạch cá nhân theo mã hoặc từ khóa tiêu đề.
+
+        Args:
+            ma_ke_hoach: Mã kế hoạch (tùy chọn).
+            tu_khoa: Từ khóa tiêu đề kế hoạch cần xóa (tùy chọn).
+        """
+        ds = kho.lay_ke_hoach(trang_thai="chua_xong")
+        muc_tieu, loi = _tim_ban_ghi_theo_ma_hoac_tu_khoa(
+            ds,
+            "tieu_de",
+            ma_ke_hoach,
+            tu_khoa,
+            lambda k: {
+                "ma": k["ma"],
+                "tieu_de": k["tieu_de"],
+                "ngay_muc_tieu": k["ngay_muc_tieu"].isoformat(),
+            },
+        )
+        if loi:
+            return loi
+        assert muc_tieu is not None
+
+        if not kho.xoa_ke_hoach(muc_tieu["ma"]):
+            return {"thanh_cong": False, "loi": "Không thể xóa kế hoạch."}
+        co_thay_doi[0] = True
+        return {
+            "thanh_cong": True,
+            "ma": muc_tieu["ma"],
+            "tieu_de": muc_tieu["tieu_de"],
+        }
+
+    def tao_chi_tieu_dinh_ky(
+        mo_ta: str,
+        so_tien: int,
+        danh_muc: str = "nha_cua",
+        ngay_trong_thang: int = 1,
+        tu_dong_ghi: bool = False,
+    ) -> dict[str, Any]:
+        """Tạo một khoản chi tiêu định kỳ lặp hằng tháng (tiền trọ, internet, 4G...).
+
+        Args:
+            mo_ta: Tên khoản chi cố định.
+            so_tien: Số tiền dự kiến VNĐ (> 0).
+            danh_muc: 1 trong 7 mã danh mục chi tiêu.
+            ngay_trong_thang: Ngày đến kỳ mỗi tháng (1-31).
+            tu_dong_ghi: True để tự ghi vào sổ chi tiêu khi đến ngày, False để chỉ nhắc xác nhận.
+        """
+        ten_sach = mo_ta.strip()
+        tien = _quy_doi_so_tien(so_tien)
+        if not ten_sach or tien is None:
+            return {"thanh_cong": False, "loi": "Cần nhập mô tả và số tiền > 0."}
+        ngay_hop_le = max(1, min(31, int(ngay_trong_thang)))
+        dm_hop_le = chuan_hoa_danh_muc_chi_tieu(danh_muc)
+        ban_ghi = kho.tao_chi_tieu_dinh_ky(
+            mo_ta=ten_sach,
+            so_tien=tien,
+            danh_muc=dm_hop_le,
+            ngay_trong_thang=ngay_hop_le,
+            tu_dong_ghi=bool(tu_dong_ghi),
+        )
+        co_thay_doi[0] = True
+        muc_card = {
+            "loai": "chi_tieu_dinh_ky",
+            "ma": ban_ghi["ma"],
+            "mo_ta": ban_ghi["mo_ta"],
+            "so_tien": ban_ghi["so_tien"],
+            "danh_muc": ban_ghi["danh_muc"],
+            "ngay_trong_thang": ban_ghi["ngay_trong_thang"],
+            "tu_dong_ghi": ban_ghi["tu_dong_ghi"],
+        }
+        hanh_dong_da_ghi.append(muc_card)
+        return {"thanh_cong": True, **muc_card}
+
     danh_sach = [
         tao_nhac_nho,
         xem_nhac_nho,
         hoan_thanh_nhac_nho,
+        sua_nhac_nho,
+        xoa_nhac_nho,
         ghi_nhan_thoi_quen,
         tao_ke_hoach,
         xem_ke_hoach,
         hoan_thanh_ke_hoach,
+        sua_ke_hoach,
+        xoa_ke_hoach,
         cap_nhat_vi_tri,
         xem_thoi_tiet,
         ghi_nhan_chi_tieu,
         xem_thong_ke_chi_tieu,
+        sua_chi_tieu,
         xoa_chi_tieu,
+        tao_chi_tieu_dinh_ky,
     ]
     ban_do = {ham.__name__: ham for ham in danh_sach}
     return danh_sach, ban_do

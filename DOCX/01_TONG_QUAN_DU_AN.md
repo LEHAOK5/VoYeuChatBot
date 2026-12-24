@@ -65,11 +65,11 @@ BotChatAi/
 │   ├── tao_icon_badge.py               # Script tạo ảnh badge-96.png nền trong suốt cho thông báo Android
 │   └── tao_khoa_vapid.py               # Tiện ích sinh cặp khóa VAPID và chuỗi CRON_SECRET
 ├── csdl/
-│   └── khoi_tao_supabase.sql           # Script SQL (idempotent) tạo 9 bảng, index và bật RLS trên Supabase
+│   └── khoi_tao_supabase.sql           # Script SQL (idempotent) tạo 10 bảng, index và bật RLS trên Supabase
 ├── may_chu/
 │   ├── __init__.py                     # Đánh dấu package Python may_chu
 │   ├── bao_mat.py                      # Xác thực mã PIN cá nhân bằng JWT HS256 lưu trong HttpOnly Cookie
-│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.24.3") & múi giờ UTC+7
+│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.24.4") & múi giờ UTC+7
 │   ├── ket_noi_csdl.py                 # Lớp trừu tượng KhoDuLieu + 3 cài đặt: KhoPostgres, KhoSupabase, KhoTamCucBo
 │   ├── luoc_do.py                      # Các Pydantic BaseModel validate dữ liệu vào/ra cho toàn bộ API
 │   ├── ung_dung.py                     # Khởi tạo FastAPI app, gắn 9 router, /api/suc-khoe & static cục bộ
@@ -81,7 +81,7 @@ BotChatAi/
 │   │   ├── thoi_tiet.py                # Tích hợp Open-Meteo Forecast/Geocoding, bảng tọa độ VN & Nominatim Reverse
 │   │   ├── thong_ke_thoi_quen.py       # Tổng hợp dữ liệu biểu đồ hoàn thành thói quen theo 7 ngày / 30 ngày
 │   │   ├── tinh_chuoi_thoi_quen.py     # Thuật toán tính chuỗi ngày liên tiếp (chuoi_hien_tai) & kỷ lục (chuoi_ky_luc)
-│   │   └── xu_ly_ai.py                 # Tích hợp Google Gemini (Text + Vision) & 12 hàm Function Calling
+│   │   └── xu_ly_ai.py                 # Tích hợp Google Gemini (Text + Vision) & 18 hàm Function Calling
 │   └── tuyen_duong/
 │       ├── __init__.py                 # Đánh dấu package tuyến đường
 │       ├── chi_tieu.py                 # API CRUD /api/chi-tieu, thống kê & hạn mức ngân sách tháng
@@ -117,14 +117,14 @@ BotChatAi/
 │       ├── trang_thai_trong.js         # Thành phần trạng thái trống bấm được (+ Thêm mục đầu tiên & Nhờ Vợ yêu)
 │       └── ung_dung.js                 # Điểm điều phối chính: Today Strip, Badges, Bottom Sheet, đồng bộ 15s & CRUD
 └── kiem_thu/
-    └── test_api_nen_tang.py            # Bộ kiểm thử tự động pytest (28 test cases) chạy trên KhoTamCucBo
+    └── test_api_nen_tang.py            # Bộ kiểm thử tự động pytest (31 test cases) chạy trên KhoTamCucBo
 ```
 
 ---
 
 ## 3. Cấu trúc Cơ sở dữ liệu (Supabase)
 
-Tất cả 9 bảng trong schema `public` đều đã bật **Row Level Security (`RLS`)** để chặn truy cập từ `anon` key phía trình duyệt; Backend truy vấn qua `DATABASE_URL` (ưu tiên `KhoPostgres` với `SimpleConnectionPool`) hoặc `SUPABASE_URL` + `SUPABASE_KEY` (`KhoSupabase`).
+Tất cả 10 bảng trong schema `public` đều đã bật **Row Level Security (`RLS`)** để chặn truy cập từ `anon` key phía trình duyệt; Backend truy vấn qua `DATABASE_URL` (ưu tiên `KhoPostgres` với `SimpleConnectionPool`) hoặc `SUPABASE_URL` + `SUPABASE_KEY` (`KhoSupabase`).
 
 | Tên bảng | Cột & Kiểu dữ liệu | Ràng buộc / Enum / Trạng thái trong code |
 | --- | --- | --- |
@@ -137,6 +137,7 @@ Tất cả 9 bảng trong schema `public` đều đã bật **Row Level Security
 | **`public.cai_dat_nguoi_dung`** | `ma` `text PK DEFAULT 'mac_dinh'`<br>`vi_do` `double precision NOT NULL DEFAULT 10.8231`<br>`kinh_do` `double precision NOT NULL DEFAULT 106.6297`<br>`ten_vi_tri` `text NOT NULL DEFAULT 'TP. Hồ Chí Minh'`<br>`bat_nhac_thoi_tiet` `boolean NOT NULL DEFAULT true`<br>`lan_quet_cron_gan_nhat` `timestamptz NULL`<br>`thoi_gian_cap_nhat` `timestamptz NOT NULL DEFAULT now()` | - Bảng 1 dòng (`ma = 'mac_dinh'`) lưu tọa độ thời tiết + mốc nhịp tim Cron ngoài gần nhất |
 | **`public.chi_tieu`** | `ma` `bigserial PK`<br>`so_tien` `bigint NOT NULL`<br>`danh_muc` `text NOT NULL`<br>`mo_ta` `text NOT NULL`<br>`ngay_chi` `date NOT NULL DEFAULT current_date`<br>`thoi_gian_tao` `timestamptz NOT NULL DEFAULT now()` | - `so_tien > 0`<br>- `danh_muc`: `'an_uong'`, `'di_chuyen'`, `'nha_cua'`, `'mua_sam'`, `'hoc_tap'`, `'giai_tri'`, `'khac'`<br>- Index: `(ngay_chi DESC, ma DESC)` và `(danh_muc, ngay_chi)` |
 | **`public.ngan_sach_chi_tieu`** | `ma` `bigserial PK`<br>`thang_nam` `text NOT NULL UNIQUE`<br>`han_muc_thang` `bigint NOT NULL DEFAULT 3000000`<br>`thoi_gian_cap_nhat` `timestamptz NOT NULL DEFAULT now()` | - `thang_nam`: định dạng `YYYY-MM`<br>- `han_muc_thang > 0` |
+| **`public.chi_tieu_dinh_ky`** | `ma` `bigserial PK`<br>`mo_ta` `text NOT NULL`<br>`so_tien` `bigint NOT NULL`<br>`danh_muc` `text NOT NULL`<br>`ngay_trong_thang` `integer NOT NULL`<br>`tu_dong_ghi` `boolean NOT NULL DEFAULT false`<br>`thang_da_xu_ly` `text NULL`<br>`dang_hoat_dong` `boolean NOT NULL DEFAULT true`<br>`thoi_gian_tao` `timestamptz NOT NULL DEFAULT now()` | - `ngay_trong_thang` `1–31`<br>- `tu_dong_ghi`: tự ghi hoặc nhắc xác nhận<br>- `thang_da_xu_ly`: `YYYY-MM` chống đúp<br>- Index: `(dang_hoat_dong, ngay_trong_thang)` |
 
 ---
 
@@ -146,7 +147,7 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 
 | Method | Đường dẫn | Tham số (Query / Body) | Mô tả ngắn & dữ liệu trả về |
 | --- | --- | --- | --- |
-| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.24.3`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/PIN |
+| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.24.4`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/PIN |
 | `GET` | `/api/xac-thuc/trang-thai` | Không | Trả về `{ yeu_cau_pin, da_dang_nhap }` |
 | `POST` | `/api/xac-thuc/dang-nhap` | Body: `{ ma_pin }` | Đối chiếu PIN, cấp JWT `phien_vo_yeu` vào HttpOnly Cookie (`30` ngày) |
 | `POST` | `/api/xac-thuc/dang-xuat` | Không | Xóa cookie phiên `phien_vo_yeu` |
@@ -171,8 +172,14 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 | `POST` | `/api/chi-tieu` | Body: `{ so_tien, danh_muc?, mo_ta, ngay_chi? }` | Tạo khoản chi tiêu mới (`201 Created`) |
 | `PATCH` | `/api/chi-tieu/{ma}` | Body: `{ so_tien?, danh_muc?, mo_ta?, ngay_chi? }` | Chỉnh sửa thông tin một khoản chi tiêu |
 | `DELETE` | `/api/chi-tieu/{ma}` | Path: `ma` | Xóa khoản chi tiêu (`{ da_xoa, ma }`) |
-| `GET` | `/api/chi-tieu/thong-ke` | Query: `thang?` (`YYYY-MM`) | Trả về `tong_hom_nay`, `tong_thang_nay`, `han_muc_thang`, `con_lai`, `ty_le_phan_tram`, `theo_danh_muc`, `giao_dich_gan_day` |
+| `GET` | `/api/chi-tieu/thong-ke` | Query: `thang?` (`YYYY-MM`) | Trả về `tong_hom_nay`, `tong_thang_nay`, `han_muc_thang`, `con_lai`, `ty_le_phan_tram`, `so_ngay_con_lai`, `muc_chi_an_toan_ngay`, `da_vuot_ngan_sach`, `theo_danh_muc`, `giao_dich_gan_day` |
 | `PUT` | `/api/chi-tieu/ngan-sach` | Body: `{ thang_nam?, han_muc_thang }` | Cập nhật hạn mức chi tiêu tháng |
+| `GET` | `/api/chi-tieu/xuat-csv` | Query: `thang?` (`YYYY-MM`) | Xuất CSV chuẩn UTF-8 BOM (`\ufeff`) cho Excel |
+| `GET` | `/api/chi-tieu/dinh-ky` | Không | Liệt kê khoản chi định kỳ kèm cờ `da_ghi_thang_nay` |
+| `POST` | `/api/chi-tieu/dinh-ky` | Body: `{ mo_ta, so_tien, danh_muc?, ngay_trong_thang?, tu_dong_ghi? }` | Tạo khoản chi định kỳ (`201 Created`) |
+| `PATCH` | `/api/chi-tieu/dinh-ky/{ma}` | Body: `{ mo_ta?, so_tien?, danh_muc?, ngay_trong_thang?, tu_dong_ghi?, dang_hoat_dong? }` | Sửa thông tin khoản định kỳ |
+| `DELETE` | `/api/chi-tieu/dinh-ky/{ma}` | Path: `ma` | Xóa khoản chi định kỳ |
+| `POST` | `/api/chi-tieu/dinh-ky/{ma}/ghi-thang-nay` | Body: `{ so_tien_thuc_te?, ghi_de? }` | Ghi nhanh 1 chạm vào `chi_tieu` (`409` nếu đã ghi tháng này) |
 | `GET` | `/api/thoi-tiet/hien-tai` | Không | Trả về `vi_tri`, dự báo `ca_ngay`, cảnh báo `sap_mua` 3 giờ tới từ Open-Meteo |
 | `POST` | `/api/thoi-tiet/vi-tri` | Body: `{ vi_do, kinh_do, ten_vi_tri?, bat_nhac_thoi_tiet? }` | Lưu tọa độ GPS (nếu `ten_vi_tri` trống sẽ tự reverse-geocode) & bật/tắt nhắc |
 | `GET` | `/api/thoi-tiet/tim-dia-diem` | Query: `ten` (`1–120` ký tự) | Tra tọa độ (ưu tiên bảng 63 tỉnh/địa danh VN, fallback Open-Meteo VN) |
@@ -205,7 +212,7 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
   - **Quy tắc chống bịa lịch**: Tuyệt đối chỉ tin danh sách *"Nhắc nhở hiện tại trong CSDL"* hoặc kết quả từ `xem_nhac_nho`; cấm nhắc lại lịch cũ từ lịch sử trò chuyện nếu không còn trong CSDL và không nói giờ đã qua là sắp tới.
   - Khi người dùng báo đang ở địa điểm mới → bắt buộc gọi `cap_nhat_vi_tri` trước khi trả lời thời tiết; khi gửi ảnh thời khóa biểu/hóa đơn → gọi hàng loạt `tao_nhac_nho` / `tao_ke_hoach`.
 
-### Danh sách 12 Tools (Function Calling) của Gemini
+### Danh sách 18 Tools (Function Calling) của Gemini
 
 1. `tao_nhac_nho(cong_viec: str, thoi_gian_nhac: str, quy_tac_lap: str = "khong")` — Tạo nhắc nhở (ISO-8601 `+07:00`, `quy_tac_lap` ∈ `khong | hang_ngay | hang_tuan | hang_thang`).
 2. `xem_nhac_nho(trang_thai: str = "cho_nhac")` — Xem nhắc nhở kèm `gio_hien_tai` và cờ `da_qua_gio`.
@@ -219,6 +226,12 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 10. `ghi_nhan_chi_tieu(danh_sach_khoan_chi: list[dict])` — Ghi 1 hoặc nhiều khoản chi cùng lúc (tự quy đổi `35k`/`2tr5` ra VNĐ, phân loại 7 danh mục, hỗ trợ ảnh Vision hóa đơn/bill).
 11. `xem_thong_ke_chi_tieu(pham_vi: str = "hom_nay", thang_nam: Optional[str] = None, danh_muc: Optional[str] = None)` — Trả số liệu chi tiêu thực tế theo ngày/tháng/danh mục.
 12. `xoa_chi_tieu(ma_chi_tieu: Optional[int] = None, tu_khoa: Optional[str] = None)` — Xóa khoản chi vừa ghi hoặc theo mã/từ khóa.
+13. `sua_chi_tieu(ma_chi_tieu, tu_khoa, so_tien_moi, danh_muc_moi, mo_ta_moi, ngay_chi_moi)` — Sửa khoản chi tiêu (trả `can_lam_ro: true` nếu trùng nhiều bản ghi).
+14. `sua_nhac_nho(ma_nhac_nho, tu_khoa, cong_viec_moi, thoi_gian_nhac_moi, quy_tac_lap_moi)` — Sửa giờ, nội dung hoặc quy tắc lặp nhắc nhở.
+15. `xoa_nhac_nho(ma_nhac_nho, tu_khoa)` — Xóa nhắc nhở theo mã hoặc từ khóa.
+16. `sua_ke_hoach(ma_ke_hoach, tu_khoa, tieu_de_moi, ngay_muc_tieu_moi, gio_bat_dau_moi, gio_ket_thuc_moi, muc_do_uu_tien_moi, xoa_khung_gio)` — Sửa kế hoạch & reset cờ nhắc khi đổi lịch.
+17. `xoa_ke_hoach(ma_ke_hoach, tu_khoa)` — Xóa kế hoạch theo mã hoặc từ khóa.
+18. `tao_chi_tieu_dinh_ky(mo_ta, so_tien, danh_muc="nha_cua", ngay_trong_thang=1, tu_dong_ghi=False)` — Tạo khoản chi định kỳ hằng tháng qua chat.
 
 ---
 
@@ -265,7 +278,7 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 - **Đã hoàn thiện & kiểm chứng**:
   - Toàn bộ 4 giai đoạn cốt lõi (PWA 5 tab, 7 bảng Supabase có RLS, Gemini Function Calling + Vision + giọng nói, Web Push VAPID kèm icon/badge Android & chuông Messenger, lập lịch tự động & cơ chế khóa PIN JWT).
   - Các nâng cấp mở rộng: Sửa giờ inline ở danh sách Nhắc nhở, Action Cards viền màu tương tác trong chat, Dark Mode, biểu đồ Chart.js, Kế hoạch điều hướng `◀`/`▶` + khung giờ + nhắc mở màn / hỏi thăm `[Đã xong]` & `[Dời khi khác]` / nhắc gom 08:00 & 15:00, AI thời tiết Open-Meteo (bảng tọa độ 63 tỉnh VN + GPS + `06:00` sáng + nhắc sắp mưa), Ghi chép chi tiêu & sub-tab Thống kê Chi tiêu, và đợt nâng cấp UX 5 hạng mục (Today Strip, Nav Badges, Bottom Sheet `+`, Menu `+` chat + Toast, Cài đặt 2 tầng, Actionable Empty State & Hướng dẫn nhanh 30s).
-  - Bộ kiểm thử tự động `pytest kiem_thu/test_api_nen_tang.py` có **28 test cases** chạy qua hoàn toàn trên `KhoTamCucBo`.
+  - Bộ kiểm thử tự động `pytest kiem_thu/test_api_nen_tang.py` có **31 test cases** chạy qua hoàn toàn trên `KhoTamCucBo`.
 - **Lưu ý / Phần đang chủ động giữ cấu hình hoặc phụ thuộc dịch vụ ngoài**:
   - **`MA_PIN_CA_NHAN` hiện chưa bật trên Vercel**: theo yêu cầu trước đó của chủ dự án, khóa PIN tạm giữ trống để dùng nhanh trong giai đoạn hoàn thiện; khi công khai lâu dài nên đặt giá trị cho `MA_PIN_CA_NHAN` trên Vercel Environment Variables (cũng giúp API `/api/thong-bao/trang-thai-cron` chỉ trả khóa `CRON_SECRET` sau khi đã xác thực PIN).
   - **Nhắc hẹn chính xác từng phút khi tắt app phụ thuộc Trigger bên ngoài**: vì Vercel Hobby chỉ chạy Cron 1 lần/ngày, độ chính xác từng phút lúc khóa màn hình phụ thuộc vào Trigger **`1 phút một lần`** đang cấu hình trên **Google Apps Script** (có thể theo dõi trạng thái xanh/vàng ngay trong `⚙️ Cài đặt -> Báo giờ khi tắt app (24/7)`).

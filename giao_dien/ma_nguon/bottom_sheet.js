@@ -5,6 +5,7 @@ const TIEU_DE_MAC_DINH = {
   "thoi-quen": "Thêm thói quen theo dõi",
   "ke-hoach": "Thêm mục tiêu kế hoạch",
   "chi-tieu": "Ghi nhanh khoản chi tiêu",
+  "chi-tieu-dinh-ky": "Thêm chi tiêu định kỳ hằng tháng",
 };
 
 export function khoiTaoBottomSheet() {
@@ -18,6 +19,7 @@ export function khoiTaoBottomSheet() {
     "thoi-quen": document.getElementById("bieu-mau-thoi-quen"),
     "ke-hoach": document.getElementById("bieu-mau-ke-hoach"),
     "chi-tieu": document.getElementById("ct-form-ghi-nhanh"),
+    "chi-tieu-dinh-ky": document.getElementById("ct-form-dinh-ky"),
   };
 
   let loaiDangMo = null;

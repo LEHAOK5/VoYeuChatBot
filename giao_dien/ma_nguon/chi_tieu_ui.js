@@ -2,10 +2,15 @@
 
 import {
   capNhatChiTieu,
+  capNhatChiTieuDinhKy,
   capNhatNganSachChiTieu,
+  ghiDinhKyThangNay,
+  layDanhSachChiTieuDinhKy,
   layThongKeChiTieu,
   taoChiTieu,
+  taoChiTieuDinhKy,
   xoaChiTieu,
+  xoaChiTieuDinhKy,
 } from "./giao_tiep_api.js";
 import { taoTrangThaiTrongCoHanhDong } from "./trang_thai_trong.js";
 
@@ -56,6 +61,18 @@ export function khoiTaoChiTieuUI({
   const thanhTienDo = document.getElementById("ct-thanh-tien-do");
   const nhanHomNay = document.getElementById("ct-hom-nay");
   const nhanConLai = document.getElementById("ct-con-lai");
+  const nhanAnToanNgay = document.getElementById("ct-an-toan-ngay");
+  const nhanNgayConLai = document.getElementById("ct-ngay-con-lai");
+  const nutXuatCsv = document.getElementById("ct-nut-xuat-csv");
+
+  const nutThemDinhKy = document.getElementById("ct-nut-them-dinh-ky");
+  const danhSachDinhKyEl = document.getElementById("ct-danh-sach-dinh-ky");
+  const formDinhKy = document.getElementById("ct-form-dinh-ky");
+  const inputDkMoTa = document.getElementById("ct-dk-mo-ta");
+  const inputDkSoTien = document.getElementById("ct-dk-so-tien");
+  const selectDkDanhMuc = document.getElementById("ct-dk-danh-muc");
+  const inputDkNgay = document.getElementById("ct-dk-ngay");
+  const checkDkTuDong = document.getElementById("ct-dk-tu-dong");
 
   const nutSuaHanMuc = document.getElementById("ct-nut-sua-han-muc");
   const formHanMuc = document.getElementById("ct-form-han-muc");
@@ -345,9 +362,21 @@ export function khoiTaoChiTieuUI({
         conLai >= 0
           ? dinhDangTienVND(conLai)
           : `Vượt ${dinhDangTienVND(Math.abs(conLai))}`;
-      nhanConLai.className = `mt-0.5 text-sm font-bold ${
+      nhanConLai.className = `mt-0.5 text-sm font-bold tabular-nums ${
         conLai >= 0 ? "text-emerald-600" : "text-rose-600"
       }`;
+    }
+
+    if (nhanAnToanNgay && nhanNgayConLai) {
+      if (duLieu.da_vuot_ngan_sach) {
+        nhanAnToanNgay.textContent = "Đã vượt hạn mức tháng";
+        nhanAnToanNgay.className = "font-bold text-rose-600";
+        nhanNgayConLai.textContent = "";
+      } else {
+        nhanAnToanNgay.textContent = dinhDangTienVND(duLieu.muc_chi_an_toan_ngay || 0);
+        nhanAnToanNgay.className = "font-bold text-slate-800";
+        nhanNgayConLai.textContent = `(còn ${duLieu.so_ngay_con_lai ?? 0} ngày)`;
+      }
     }
 
     let mauThanh = "bg-emerald-500";
@@ -377,16 +406,261 @@ export function khoiTaoChiTieuUI({
     veDanhSachGiaoDich(duLieu.giao_dich_gan_day || []);
   }
 
+  function veDanhSachDinhKy(danhSach) {
+    if (!danhSachDinhKyEl) return;
+    danhSachDinhKyEl.innerHTML = "";
+    if (!danhSach || danhSach.length === 0) {
+      const trong = document.createElement("p");
+      trong.className = "py-2 text-center text-xs text-slate-500";
+      trong.textContent = "Chưa có khoản chi định kỳ nào (tiền trọ, internet, 4G...).";
+      danhSachDinhKyEl.appendChild(trong);
+      return;
+    }
+
+    const thangSo = duLieuGanNhat?.thang_nam ? duLieuGanNhat.thang_nam.slice(5) : "";
+    danhSach.forEach((dk) => {
+      const the = document.createElement("div");
+      the.className = "rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs";
+
+      const dong1 = document.createElement("div");
+      dong1.className = "flex items-center justify-between gap-2";
+      const tieuDe = document.createElement("p");
+      tieuDe.className = "min-w-0 flex-1 truncate font-semibold text-slate-800";
+      tieuDe.textContent = `${dk.mo_ta} · Ngày ${dk.ngay_trong_thang}`;
+      const tien = document.createElement("span");
+      tien.className = "shrink-0 font-bold text-slate-900 tabular-nums";
+      tien.textContent = dinhDangTienVND(dk.so_tien);
+      dong1.append(tieuDe, tien);
+
+      const dong2 = document.createElement("div");
+      dong2.className = "mt-1.5 flex items-center justify-between gap-2";
+      const cheDo = document.createElement("span");
+      cheDo.className =
+        "rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600";
+      cheDo.textContent = dk.tu_dong_ghi ? "Tự động" : "Nhắc ghi";
+
+      const nhomPhai = document.createElement("div");
+      nhomPhai.className = "relative flex items-center gap-1.5";
+
+      if (dk.da_ghi_thang_nay) {
+        const daGhi = document.createElement("span");
+        daGhi.className =
+          "rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700";
+        daGhi.textContent = `✓ Đã ghi T${thangSo || ""}`;
+        nhomPhai.appendChild(daGhi);
+      } else {
+        const nutGhi = document.createElement("button");
+        nutGhi.type = "button";
+        nutGhi.className =
+          "rounded-lg bg-chu_dao-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-chu_dao-700";
+        nutGhi.textContent = "Ghi tháng này";
+        nutGhi.addEventListener("click", async () => {
+          nutGhi.disabled = true;
+          try {
+            await ghiDinhKyThangNay(dk.ma, {});
+            await taiChiTieu();
+          } catch (loi) {
+            nutGhi.disabled = false;
+            if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+          }
+        });
+        nhomPhai.appendChild(nutGhi);
+      }
+
+      const nutMenu = document.createElement("button");
+      nutMenu.type = "button";
+      nutMenu.className =
+        "inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200";
+      nutMenu.textContent = "⋮";
+
+      const popover = document.createElement("div");
+      popover.className =
+        "popover-dinh-ky hidden absolute right-0 top-8 z-20 w-24 rounded-xl border border-slate-200 bg-white p-1 shadow-lg";
+      const nutSua = document.createElement("button");
+      nutSua.type = "button";
+      nutSua.className =
+        "block w-full rounded-lg px-2.5 py-1 text-left text-[11px] font-medium text-slate-700 hover:bg-slate-100";
+      nutSua.textContent = "Sửa";
+      const nutXoa = document.createElement("button");
+      nutXoa.type = "button";
+      nutXoa.className =
+        "block w-full rounded-lg px-2.5 py-1 text-left text-[11px] font-medium text-rose-600 hover:bg-rose-50";
+      nutXoa.textContent = "Xóa";
+      popover.append(nutSua, nutXoa);
+
+      const formSua = document.createElement("form");
+      formSua.className = "mt-2 hidden space-y-1.5 rounded-lg border border-slate-200 bg-white p-2";
+      const sMoTa = document.createElement("input");
+      sMoTa.type = "text";
+      sMoTa.required = true;
+      sMoTa.value = dk.mo_ta;
+      sMoTa.className = "w-full rounded-md border border-slate-200 px-2 py-1 text-xs outline-none";
+      const hangSo = document.createElement("div");
+      hangSo.className = "grid grid-cols-2 gap-1.5";
+      const sTien = document.createElement("input");
+      sTien.type = "number";
+      sTien.min = "1000";
+      sTien.step = "1000";
+      sTien.required = true;
+      sTien.value = String(dk.so_tien);
+      sTien.className = "w-full rounded-md border border-slate-200 px-2 py-1 text-xs outline-none";
+      const sNgay = document.createElement("input");
+      sNgay.type = "number";
+      sNgay.min = "1";
+      sNgay.max = "31";
+      sNgay.required = true;
+      sNgay.value = String(dk.ngay_trong_thang);
+      sNgay.className = "w-full rounded-md border border-slate-200 px-2 py-1 text-xs outline-none";
+      hangSo.append(sTien, sNgay);
+      const hangLuu = document.createElement("div");
+      hangLuu.className = "flex justify-end gap-1.5";
+      const btnLuu = document.createElement("button");
+      btnLuu.type = "submit";
+      btnLuu.className = "rounded-md bg-chu_dao-600 px-2.5 py-1 text-[11px] font-semibold text-white";
+      btnLuu.textContent = "Lưu";
+      const btnDong = document.createElement("button");
+      btnDong.type = "button";
+      btnDong.className = "rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600";
+      btnDong.textContent = "Đóng";
+      btnDong.addEventListener("click", () => formSua.classList.add("hidden"));
+      hangLuu.append(btnLuu, btnDong);
+      formSua.append(sMoTa, hangSo, hangLuu);
+
+      nutMenu.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const dangMo = !popover.classList.contains("hidden");
+        document.querySelectorAll(".popover-dinh-ky").forEach((el) => el.classList.add("hidden"));
+        if (!dangMo) popover.classList.remove("hidden");
+      });
+
+      nutSua.addEventListener("click", () => {
+        popover.classList.add("hidden");
+        formSua.classList.toggle("hidden");
+      });
+
+      formSua.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        btnLuu.disabled = true;
+        try {
+          await capNhatChiTieuDinhKy(dk.ma, {
+            mo_ta: sMoTa.value.trim(),
+            so_tien: Number(sTien.value),
+            ngay_trong_thang: Number(sNgay.value),
+          });
+          await taiChiTieu();
+        } catch (loi) {
+          if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+        } finally {
+          btnLuu.disabled = false;
+        }
+      });
+
+      nutXoa.addEventListener("click", async () => {
+        popover.classList.add("hidden");
+        if (!window.confirm(`Xóa khoản định kỳ "${dk.mo_ta}"?`)) return;
+        try {
+          await xoaChiTieuDinhKy(dk.ma);
+          await taiChiTieu();
+        } catch (loi) {
+          if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+        }
+      });
+
+      nhomPhai.append(nutMenu, popover);
+      dong2.append(cheDo, nhomPhai);
+      the.append(dong1, dong2, formSua);
+      danhSachDinhKyEl.appendChild(the);
+    });
+  }
+
+  document.addEventListener("click", () => {
+    document.querySelectorAll(".popover-dinh-ky").forEach((el) => el.classList.add("hidden"));
+  });
+
   async function taiChiTieu() {
     try {
-      const duLieu = await layThongKeChiTieu();
+      const [duLieu, dsDinhKy] = await Promise.all([
+        layThongKeChiTieu(),
+        layDanhSachChiTieuDinhKy().catch(() => []),
+      ]);
       veTongQuan(duLieu);
+      veDanhSachDinhKy(dsDinhKy);
       if (typeof khiCapNhatChiTieu === "function") {
         khiCapNhatChiTieu(duLieu, false);
       }
     } catch (loi) {
       if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
     }
+  }
+
+  if (nutXuatCsv) {
+    nutXuatCsv.addEventListener("click", async () => {
+      const thang = duLieuGanNhat?.thang_nam || homNayVN().slice(0, 7);
+      nutXuatCsv.disabled = true;
+      try {
+        const res = await fetch(`/api/chi-tieu/xuat-csv?thang=${encodeURIComponent(thang)}`, {
+          credentials: "include",
+        });
+        if (!res.ok) {
+          throw new Error("Không xuất được file CSV.");
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `chi_tieu_${thang}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (loi) {
+        if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+      } finally {
+        nutXuatCsv.disabled = false;
+      }
+    });
+  }
+
+  if (nutThemDinhKy) {
+    nutThemDinhKy.addEventListener("click", () => {
+      if (typeof khiMoSheet === "function") {
+        khiMoSheet("chi-tieu-dinh-ky");
+      }
+    });
+  }
+
+  if (formDinhKy) {
+    formDinhKy.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const moTa = (inputDkMoTa?.value || "").trim();
+      const soTien = Number(inputDkSoTien?.value || 0);
+      const danhMuc = selectDkDanhMuc?.value || "nha_cua";
+      const ngayTrongThang = Number(inputDkNgay?.value || 1);
+      const tuDongGhi = Boolean(checkDkTuDong?.checked);
+      if (!moTa || soTien <= 0) return;
+      const nutSubmit = formDinhKy.querySelector('button[type="submit"]');
+      if (nutSubmit) nutSubmit.disabled = true;
+      try {
+        await taoChiTieuDinhKy({
+          mo_ta: moTa,
+          so_tien: soTien,
+          danh_muc: danhMuc,
+          ngay_trong_thang: ngayTrongThang,
+          tu_dong_ghi: tuDongGhi,
+        });
+        if (inputDkMoTa) inputDkMoTa.value = "";
+        if (inputDkSoTien) inputDkSoTien.value = "";
+        if (checkDkTuDong) checkDkTuDong.checked = false;
+        await taiChiTieu();
+        if (typeof khiCapNhatChiTieu === "function") {
+          khiCapNhatChiTieu(duLieuGanNhat, true);
+        }
+      } catch (loi) {
+        if (typeof khiCoLoi === "function") khiCoLoi(loi.message);
+      } finally {
+        if (nutSubmit) nutSubmit.disabled = false;
+      }
+    });
   }
 
   if (nutSuaHanMuc && formHanMuc) {

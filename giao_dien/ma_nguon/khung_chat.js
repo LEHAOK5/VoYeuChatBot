@@ -537,6 +537,22 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) 
     if (muc.loai === "chi_tieu") {
       return taoTheChiTieu(muc, thoiGianGui);
     }
+    if (muc.loai === "chi_tieu_dinh_ky") {
+      const the = document.createElement("div");
+      the.className =
+        "mt-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200 border-l-[3px] border-l-orange-500 bg-slate-50/90 px-2.5 py-2 text-xs dark:bg-slate-800/90";
+      const nhan = document.createElement("span");
+      nhan.className = "cursor-pointer font-medium text-slate-800 hover:text-chu_dao-600 tabular-nums";
+      nhan.textContent = `${muc.mo_ta} · Ngày ${muc.ngay_trong_thang} (${dinhDangTienVND(muc.so_tien)})`;
+      if (typeof khiCanMoTab === "function") {
+        nhan.addEventListener("click", () => khiCanMoTab("thong-ke", { mucCon: "chi-tieu" }));
+      }
+      const badge = document.createElement("span");
+      badge.className = "shrink-0 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700";
+      badge.textContent = muc.tu_dong_ghi ? "Định kỳ tự động" : "Định kỳ nhắc";
+      the.append(nhan, badge);
+      return the;
+    }
     return null;
   }
 

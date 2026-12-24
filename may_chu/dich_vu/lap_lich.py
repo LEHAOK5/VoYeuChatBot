@@ -131,6 +131,11 @@ def thuc_hien_quet_nhac_nho(
         cai_dat=cai_dat,
         webpush_fn=webpush_fn,
     )
+    dinh_ky_chi_tieu = xu_ly_chi_tieu_dinh_ky_den_han(
+        kho=kho,
+        cai_dat=cai_dat,
+        webpush_fn=webpush_fn,
+    )
 
     return {
         "trang_thai": "ok",
@@ -141,6 +146,7 @@ def thuc_hien_quet_nhac_nho(
         "da_xoa_thiet_bi_het_han": tong_xoa_het_han,
         "danh_sach_den_han": danh_sach_den_han,
         "ke_hoach_thong_minh": ke_hoach_thong_minh,
+        "chi_tieu_dinh_ky": dinh_ky_chi_tieu,
     }
 
 
@@ -379,6 +385,11 @@ def thuc_hien_nhac_thoi_tiet_sang(
         url="/?tab=tro-chuyen",
         webpush_fn=webpush_fn,
     )
+    dinh_ky_chi_tieu = xu_ly_chi_tieu_dinh_ky_den_han(
+        kho=kho,
+        cai_dat=cai_dat,
+        webpush_fn=webpush_fn,
+    )
     return {
         "trang_thai": "da_gui",
         "ngay": hom_nay_iso,
@@ -386,6 +397,93 @@ def thuc_hien_nhac_thoi_tiet_sang(
         "noi_dung": noi_dung_chat,
         "phan_tich": phan_tich,
         "ket_qua_push": ket_qua_push,
+        "chi_tieu_dinh_ky": dinh_ky_chi_tieu,
+    }
+
+
+def xu_ly_chi_tieu_dinh_ky_den_han(
+    kho: KhoDuLieu,
+    cai_dat: CaiDatHeThong,
+    webpush_fn: Optional[Callable[..., Any]] = None,
+) -> dict[str, Any]:
+    """Quét chi tiêu định kỳ đến kỳ trong tháng (chống đúp theo thang_da_xu_ly)."""
+    hien_tai = gio_hien_tai_vn()
+    hom_nay = hien_tai.date()
+    thang_hien_tai = hom_nay.strftime("%Y-%m")
+    ngay_cuoi_thang = calendar.monthrange(hom_nay.year, hom_nay.month)[1]
+
+    ds_dinh_ky = kho.liet_ke_chi_tieu_dinh_ky(chi_dang_hoat_dong=True)
+    so_tu_dong_ghi = 0
+    so_nhac_xac_nhan = 0
+
+    for dk in ds_dinh_ky:
+        if dk.get("thang_da_xu_ly") == thang_hien_tai:
+            continue
+        ngay_ky = min(int(dk["ngay_trong_thang"]), ngay_cuoi_thang)
+        if hom_nay.day < ngay_ky:
+            continue
+
+        # Đánh dấu trước để chống trùng tuyệt đối giữa các lần cron
+        kho.cap_nhat_chi_tieu_dinh_ky(dk["ma"], {"thang_da_xu_ly": thang_hien_tai})
+
+        if dk.get("tu_dong_ghi"):
+            chi_moi = kho.tao_chi_tieu(
+                so_tien=int(dk["so_tien"]),
+                danh_muc=str(dk["danh_muc"]),
+                mo_ta=str(dk["mo_ta"]),
+                ngay_chi=hom_nay,
+            )
+            so_tu_dong_ghi += 1
+            noi_dung = (
+                f"Hôm nay đến kỳ chi định kỳ, em đã tự động ghi khoản "
+                f"\"{dk['mo_ta']}\" ({int(dk['so_tien']):,}đ) vào sổ chi tiêu giúp anh rồi nha."
+            )
+            _luu_tin_va_push_chu_dong(
+                kho=kho,
+                cai_dat=cai_dat,
+                tieu_de_push=f"Đã tự ghi chi định kỳ: {dk['mo_ta']}",
+                noi_dung_chat=noi_dung,
+                du_lieu_kem=[
+                    {
+                        "loai": "chi_tieu",
+                        "ma": chi_moi["ma"],
+                        "so_tien": chi_moi["so_tien"],
+                        "danh_muc": chi_moi["danh_muc"],
+                        "mo_ta": chi_moi["mo_ta"],
+                        "ngay_chi": chi_moi["ngay_chi"].isoformat(),
+                    }
+                ],
+                url="/?tab=thong-ke",
+                webpush_fn=webpush_fn,
+            )
+        else:
+            so_nhac_xac_nhan += 1
+            noi_dung = (
+                f"Hôm nay đến kỳ đóng \"{dk['mo_ta']}\" ({int(dk['so_tien']):,}đ) rồi anh nhé, "
+                "anh đóng xong báo em ghi nhận nha!"
+            )
+            _luu_tin_va_push_chu_dong(
+                kho=kho,
+                cai_dat=cai_dat,
+                tieu_de_push=f"Đến kỳ chi: {dk['mo_ta']}",
+                noi_dung_chat=noi_dung,
+                du_lieu_kem=[
+                    {
+                        "loai": "chi_tieu_dinh_ky",
+                        "ma": dk["ma"],
+                        "mo_ta": dk["mo_ta"],
+                        "so_tien": int(dk["so_tien"]),
+                        "ngay_trong_thang": int(dk["ngay_trong_thang"]),
+                    }
+                ],
+                url="/?tab=thong-ke",
+                webpush_fn=webpush_fn,
+            )
+
+    return {
+        "thang": thang_hien_tai,
+        "so_tu_dong_ghi": so_tu_dong_ghi,
+        "so_nhac_xac_nhan": so_nhac_xac_nhan,
     }
 
 
