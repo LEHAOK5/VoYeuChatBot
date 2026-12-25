@@ -18,7 +18,7 @@ if str(THU_MUC_GOC) not in sys.path:
 
 from api.index import app
 from cong_cu.tao_icon_badge import _doc_png_rgba
-from may_chu import cau_hinh
+from may_chu import bao_mat, cau_hinh
 from may_chu.dich_vu import gui_thong_bao, ke_hoach_helper, lap_lich, thoi_tiet, thong_ke_thoi_quen, xu_ly_ai
 from may_chu.tuyen_duong import thoi_tiet as tuyen_thoi_tiet
 from may_chu.dich_vu.tinh_chuoi_thoi_quen import tinh_chuoi_tu_ngay
@@ -33,6 +33,25 @@ def kho_tam():
 @pytest.fixture()
 def client(kho_tam: KhoTamCucBo, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("MA_PIN_CA_NHAN", "")
+    monkeypatch.setenv("JWT_SECRET", "jwt-secret-test-suite")
+    cau_hinh.lay_cai_dat.cache_clear()
+    app.dependency_overrides[lay_kho_du_lieu] = lambda: kho_tam
+    app.dependency_overrides[bao_mat.yeu_cau_xac_thuc] = lambda: {
+        "ma": 1,
+        "ten_dang_nhap": "haole2005tg",
+        "ten_hien_thi": "Chủ nhân",
+        "vai_tro": "quan_tri",
+        "phien_ban_token": 1,
+    }
+    with TestClient(app) as tc:
+        yield tc
+    app.dependency_overrides.clear()
+    cau_hinh.lay_cai_dat.cache_clear()
+
+
+@pytest.fixture()
+def client_chua_dang_nhap(kho_tam: KhoTamCucBo, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("JWT_SECRET", "jwt-secret-test-suite")
     cau_hinh.lay_cai_dat.cache_clear()
     app.dependency_overrides[lay_kho_du_lieu] = lambda: kho_tam
     with TestClient(app) as tc:
@@ -443,29 +462,45 @@ def test_quet_nhac_nho_lap_va_tong_ket_ngay(
     cau_hinh.lay_cai_dat.cache_clear()
 
 
-def test_bao_mat_ma_pin_ca_nhan(client: TestClient, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("MA_PIN_CA_NHAN", "686868")
-    monkeypatch.setenv("CRON_SECRET", "cron-secret-pin")
-    cau_hinh.lay_cai_dat.cache_clear()
-
-    # Chưa đăng nhập -> trang-thai báo yeu_cau_pin=True, da_dang_nhap=False; API nghiệp vụ trả 401
-    tt = client.get("/api/xac-thuc/trang-thai")
+def test_bao_mat_dang_nhap_tai_khoan(client_chua_dang_nhap: TestClient):
+    # Chưa đăng nhập -> trang-thai báo yeu_cau_dang_nhap=True, da_dang_nhap=False; API nghiệp vụ trả 401
+    tt = client_chua_dang_nhap.get("/api/xac-thuc/trang-thai")
     assert tt.status_code == 200
-    assert tt.json() == {"yeu_cau_pin": True, "da_dang_nhap": False}
-    assert client.get("/api/tin-nhan").status_code == 401
-    assert client.get("/api/nhac-nho").status_code == 401
+    assert tt.json() == {
+        "yeu_cau_dang_nhap": True,
+        "da_dang_nhap": False,
+        "nguoi_dung": None,
+    }
+    assert client_chua_dang_nhap.get("/api/tin-nhan").status_code == 401
+    assert client_chua_dang_nhap.get("/api/nhac-nho").status_code == 401
+    assert client_chua_dang_nhap.get("/api/chi-tieu").status_code == 401
 
-    # Sai PIN -> 401
-    sai = client.post("/api/xac-thuc/dang-nhap", json={"ma_pin": "000000"})
+    # Sai mật khẩu -> 401
+    sai = client_chua_dang_nhap.post(
+        "/api/xac-thuc/dang-nhap",
+        json={"ten_dang_nhap": "haole2005tg", "mat_khau": "sai-mat-khau"},
+    )
     assert sai.status_code == 401
 
-    # Đúng PIN -> nhận cookie và gọi được API nghiệp vụ + PATCH nhắc nhở
-    dung = client.post("/api/xac-thuc/dang-nhap", json={"ma_pin": "686868"})
+    # Đúng tài khoản mặc định -> nhận cookie phien_vo_yeu dài hạn (365 ngày) và vào được API nghiệp vụ
+    dung = client_chua_dang_nhap.post(
+        "/api/xac-thuc/dang-nhap",
+        json={
+            "ten_dang_nhap": "haole2005tg",
+            "mat_khau": "lenhuthao2005tg",
+            "ghi_nho_thiet_bi": True,
+        },
+    )
     assert dung.status_code == 200
     assert dung.json()["da_dang_nhap"] is True
+    assert dung.json()["nguoi_dung"]["ten_dang_nhap"] == "haole2005tg"
+    set_cookie = dung.headers.get("set-cookie", "")
+    assert "phien_vo_yeu=" in set_cookie
+    assert "Max-Age=31536000" in set_cookie
 
-    assert client.get("/api/tin-nhan").status_code == 200
-    tao = client.post(
+    assert client_chua_dang_nhap.get("/api/tin-nhan").status_code == 200
+    assert client_chua_dang_nhap.get("/api/chi-tieu").status_code == 200
+    tao = client_chua_dang_nhap.post(
         "/api/nhac-nho",
         json={
             "cong_viec": "Kiểm tra cookie SW",
@@ -475,14 +510,58 @@ def test_bao_mat_ma_pin_ca_nhan(client: TestClient, monkeypatch: pytest.MonkeyPa
     )
     assert tao.status_code == 201
     ma = tao.json()["ma"]
-    assert client.patch(f"/api/nhac-nho/{ma}", json={"hanh_dong": "da_xong"}).status_code == 200
+    assert client_chua_dang_nhap.patch(f"/api/nhac-nho/{ma}", json={"hanh_dong": "da_xong"}).status_code == 200
 
     # Đăng xuất -> cookie bị xóa -> quay lại 401
-    client.post("/api/xac-thuc/dang-xuat")
-    assert client.get("/api/tin-nhan").status_code == 401
-    assert client.get("/api/thoi-quen/thong-ke").status_code == 401
-    assert client.get("/api/ke-hoach").status_code == 401
-    cau_hinh.lay_cai_dat.cache_clear()
+    client_chua_dang_nhap.post("/api/xac-thuc/dang-xuat")
+    assert client_chua_dang_nhap.get("/api/tin-nhan").status_code == 401
+    assert client_chua_dang_nhap.get("/api/thoi-quen/thong-ke").status_code == 401
+    assert client_chua_dang_nhap.get("/api/ke-hoach").status_code == 401
+    assert client_chua_dang_nhap.get("/api/chi-tieu").status_code == 401
+
+
+def test_khoa_tai_khoan_5_lan_sai(client_chua_dang_nhap: TestClient):
+    for _ in range(4):
+        res = client_chua_dang_nhap.post(
+            "/api/xac-thuc/dang-nhap",
+            json={"ten_dang_nhap": "haole2005tg", "mat_khau": "sai-mat-khau"},
+        )
+        assert res.status_code == 401
+
+    lan_5 = client_chua_dang_nhap.post(
+        "/api/xac-thuc/dang-nhap",
+        json={"ten_dang_nhap": "haole2005tg", "mat_khau": "sai-mat-khau"},
+    )
+    assert lan_5.status_code == 429
+
+    # Kể cả nhập đúng mật khẩu trong lúc đang bị khóa vẫn trả 429
+    thu_lai = client_chua_dang_nhap.post(
+        "/api/xac-thuc/dang-nhap",
+        json={"ten_dang_nhap": "haole2005tg", "mat_khau": "lenhuthao2005tg"},
+    )
+    assert thu_lai.status_code == 429
+
+
+def test_dang_xuat_tat_ca_thu_hoi_token(client_chua_dang_nhap: TestClient):
+    dn = client_chua_dang_nhap.post(
+        "/api/xac-thuc/dang-nhap",
+        json={"ten_dang_nhap": "haole2005tg", "mat_khau": "lenhuthao2005tg"},
+    )
+    assert dn.status_code == 200
+    token_cu = client_chua_dang_nhap.cookies.get("phien_vo_yeu")
+    assert token_cu
+
+    # Thu hồi toàn bộ phiên
+    dx_tat_ca = client_chua_dang_nhap.post("/api/xac-thuc/dang-xuat-tat-ca")
+    assert dx_tat_ca.status_code == 200
+    assert dx_tat_ca.json()["da_thu_hoi_tat_ca"] is True
+
+    # Cookie/Bearer token cũ lập tức bị từ chối (401) do phien_ban_token đã tăng
+    res = client_chua_dang_nhap.get(
+        "/api/tin-nhan",
+        headers={"Authorization": f"Bearer {token_cu}"},
+    )
+    assert res.status_code == 401
 
 
 def test_thong_ke_thoi_quen_tuan_va_thang(
@@ -1608,13 +1687,11 @@ def test_safe_to_spend_va_xuat_csv_va_xac_thuc(
     assert csv_res.text.startswith("\ufeffMã,Ngày chi,Danh mục,Mô tả,Số tiền (VNĐ)")
     assert "Ăn uống,Bún bò Huế,150000" in csv_res.text
 
-    # Kiểm tra yeu_cau_xac_thuc khi bật MA_PIN_CA_NHAN
-    monkeypatch.setenv("MA_PIN_CA_NHAN", "1234")
-    cau_hinh.lay_cai_dat.cache_clear()
+    # Kiểm tra yeu_cau_xac_thuc khi chưa đăng nhập trên /api/chi-tieu*
+    app.dependency_overrides.pop(bao_mat.yeu_cau_xac_thuc, None)
     assert client.get("/api/chi-tieu").status_code == 401
     assert client.get(f"/api/chi-tieu/xuat-csv?thang={thang}").status_code == 401
     assert client.get("/api/chi-tieu/dinh-ky").status_code == 401
-    cau_hinh.lay_cai_dat.cache_clear()
 
 
 def test_chi_tieu_dinh_ky_va_tu_dong_lap_lich(

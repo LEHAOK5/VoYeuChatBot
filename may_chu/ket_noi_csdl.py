@@ -268,6 +268,25 @@ def _tinh_truong_cap_nhat_ke_hoach(
     return cap_nhat
 
 
+def _chuan_hoa_nguoi_dung(row: dict[str, Any]) -> dict[str, Any]:
+    """Chuẩn hóa kiểu dữ liệu cho bản ghi người dùng."""
+    item = dict(row)
+    item["ma"] = int(item["ma"])
+    item["ten_dang_nhap"] = str(item["ten_dang_nhap"]).strip().lower()
+    item["mat_khau_bam"] = str(item["mat_khau_bam"])
+    item["ten_hien_thi"] = str(item.get("ten_hien_thi") or "Chủ nhân")
+    item["vai_tro"] = str(item.get("vai_tro") or "quan_tri")
+    item["dang_hoat_dong"] = bool(item.get("dang_hoat_dong", True))
+    item["phien_ban_token"] = int(item.get("phien_ban_token") or 1)
+    item["so_lan_nhap_sai"] = int(item.get("so_lan_nhap_sai") or 0)
+    if item.get("khoa_dang_nhap_den") is not None:
+        item["khoa_dang_nhap_den"] = _chuyen_thoi_gian(item["khoa_dang_nhap_den"])
+    if item.get("lan_dang_nhap_gan_nhat") is not None:
+        item["lan_dang_nhap_gan_nhat"] = _chuyen_thoi_gian(item["lan_dang_nhap_gan_nhat"])
+    item["thoi_gian_tao"] = _chuyen_thoi_gian(item["thoi_gian_tao"])
+    return item
+
+
 class KhoDuLieu(ABC):
     """Giao diện lưu trữ chung cho toàn bộ ứng dụng Vợ yêu."""
 
@@ -535,6 +554,35 @@ class KhoDuLieu(ABC):
 
     @abstractmethod
     def xoa_chi_tieu_dinh_ky(self, ma: int) -> bool: ...
+
+    @abstractmethod
+    def lay_nguoi_dung_theo_ten(self, ten_dang_nhap: str) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def lay_nguoi_dung_theo_ma(self, ma: int) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def tao_nguoi_dung(
+        self,
+        ten_dang_nhap: str,
+        mat_khau_bam: str,
+        ten_hien_thi: str = "Chủ nhân",
+        vai_tro: str = "quan_tri",
+    ) -> dict[str, Any]: ...
+
+    @abstractmethod
+    def cap_nhat_dang_nhap_sai(
+        self,
+        ma: int,
+        so_lan_nhap_sai: int,
+        khoa_dang_nhap_den: Optional[datetime],
+    ) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def cap_nhat_dang_nhap_thanh_cong(self, ma: int) -> Optional[dict[str, Any]]: ...
+
+    @abstractmethod
+    def tang_phien_ban_token(self, ma: int) -> Optional[dict[str, Any]]: ...
 
 
 class KhoPostgres(KhoDuLieu):
@@ -1543,6 +1591,113 @@ class KhoPostgres(KhoDuLieu):
         )
         return row is not None
 
+    def lay_nguoi_dung_theo_ten(self, ten_dang_nhap: str) -> Optional[dict[str, Any]]:
+        ten_chuan = ten_dang_nhap.strip().lower()
+        row = self._thuc_thi(
+            """
+            SELECT ma, ten_dang_nhap, mat_khau_bam, ten_hien_thi, vai_tro,
+                   dang_hoat_dong, phien_ban_token, so_lan_nhap_sai,
+                   khoa_dang_nhap_den, lan_dang_nhap_gan_nhat, thoi_gian_tao
+            FROM public.nguoi_dung
+            WHERE ten_dang_nhap = %s
+            LIMIT 1
+            """,
+            (ten_chuan,),
+            lay_mot=True,
+        )
+        return _chuan_hoa_nguoi_dung(row) if row else None
+
+    def lay_nguoi_dung_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        row = self._thuc_thi(
+            """
+            SELECT ma, ten_dang_nhap, mat_khau_bam, ten_hien_thi, vai_tro,
+                   dang_hoat_dong, phien_ban_token, so_lan_nhap_sai,
+                   khoa_dang_nhap_den, lan_dang_nhap_gan_nhat, thoi_gian_tao
+            FROM public.nguoi_dung
+            WHERE ma = %s
+            LIMIT 1
+            """,
+            (ma,),
+            lay_mot=True,
+        )
+        return _chuan_hoa_nguoi_dung(row) if row else None
+
+    def tao_nguoi_dung(
+        self,
+        ten_dang_nhap: str,
+        mat_khau_bam: str,
+        ten_hien_thi: str = "Chủ nhân",
+        vai_tro: str = "quan_tri",
+    ) -> dict[str, Any]:
+        ten_chuan = ten_dang_nhap.strip().lower()
+        row = self._thuc_thi(
+            """
+            INSERT INTO public.nguoi_dung
+                (ten_dang_nhap, mat_khau_bam, ten_hien_thi, vai_tro)
+            VALUES (%s, %s, %s, %s)
+            RETURNING ma, ten_dang_nhap, mat_khau_bam, ten_hien_thi, vai_tro,
+                      dang_hoat_dong, phien_ban_token, so_lan_nhap_sai,
+                      khoa_dang_nhap_den, lan_dang_nhap_gan_nhat, thoi_gian_tao
+            """,
+            (ten_chuan, mat_khau_bam, ten_hien_thi, vai_tro),
+            lay_mot=True,
+        )
+        assert row is not None
+        return _chuan_hoa_nguoi_dung(row)
+
+    def cap_nhat_dang_nhap_sai(
+        self,
+        ma: int,
+        so_lan_nhap_sai: int,
+        khoa_dang_nhap_den: Optional[datetime],
+    ) -> Optional[dict[str, Any]]:
+        row = self._thuc_thi(
+            """
+            UPDATE public.nguoi_dung
+            SET so_lan_nhap_sai = %s,
+                khoa_dang_nhap_den = %s
+            WHERE ma = %s
+            RETURNING ma, ten_dang_nhap, mat_khau_bam, ten_hien_thi, vai_tro,
+                      dang_hoat_dong, phien_ban_token, so_lan_nhap_sai,
+                      khoa_dang_nhap_den, lan_dang_nhap_gan_nhat, thoi_gian_tao
+            """,
+            (so_lan_nhap_sai, khoa_dang_nhap_den, ma),
+            lay_mot=True,
+        )
+        return _chuan_hoa_nguoi_dung(row) if row else None
+
+    def cap_nhat_dang_nhap_thanh_cong(self, ma: int) -> Optional[dict[str, Any]]:
+        row = self._thuc_thi(
+            """
+            UPDATE public.nguoi_dung
+            SET so_lan_nhap_sai = 0,
+                khoa_dang_nhap_den = NULL,
+                lan_dang_nhap_gan_nhat = now()
+            WHERE ma = %s
+            RETURNING ma, ten_dang_nhap, mat_khau_bam, ten_hien_thi, vai_tro,
+                      dang_hoat_dong, phien_ban_token, so_lan_nhap_sai,
+                      khoa_dang_nhap_den, lan_dang_nhap_gan_nhat, thoi_gian_tao
+            """,
+            (ma,),
+            lay_mot=True,
+        )
+        return _chuan_hoa_nguoi_dung(row) if row else None
+
+    def tang_phien_ban_token(self, ma: int) -> Optional[dict[str, Any]]:
+        row = self._thuc_thi(
+            """
+            UPDATE public.nguoi_dung
+            SET phien_ban_token = phien_ban_token + 1
+            WHERE ma = %s
+            RETURNING ma, ten_dang_nhap, mat_khau_bam, ten_hien_thi, vai_tro,
+                      dang_hoat_dong, phien_ban_token, so_lan_nhap_sai,
+                      khoa_dang_nhap_den, lan_dang_nhap_gan_nhat, thoi_gian_tao
+            """,
+            (ma,),
+            lay_mot=True,
+        )
+        return _chuan_hoa_nguoi_dung(row) if row else None
+
 
 class KhoSupabase(KhoDuLieu):
     """Truy vấn Supabase qua supabase-py (HTTPS API)."""
@@ -2432,6 +2587,91 @@ class KhoSupabase(KhoDuLieu):
         res = self._client.table("chi_tieu_dinh_ky").delete().eq("ma", ma).execute()
         return bool(res.data)
 
+    def lay_nguoi_dung_theo_ten(self, ten_dang_nhap: str) -> Optional[dict[str, Any]]:
+        ten_chuan = ten_dang_nhap.strip().lower()
+        res = (
+            self._client.table("nguoi_dung")
+            .select("*")
+            .eq("ten_dang_nhap", ten_chuan)
+            .limit(1)
+            .execute()
+        )
+        return _chuan_hoa_nguoi_dung(res.data[0]) if res.data else None
+
+    def lay_nguoi_dung_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        res = self._client.table("nguoi_dung").select("*").eq("ma", ma).limit(1).execute()
+        return _chuan_hoa_nguoi_dung(res.data[0]) if res.data else None
+
+    def tao_nguoi_dung(
+        self,
+        ten_dang_nhap: str,
+        mat_khau_bam: str,
+        ten_hien_thi: str = "Chủ nhân",
+        vai_tro: str = "quan_tri",
+    ) -> dict[str, Any]:
+        ten_chuan = ten_dang_nhap.strip().lower()
+        res = (
+            self._client.table("nguoi_dung")
+            .insert(
+                {
+                    "ten_dang_nhap": ten_chuan,
+                    "mat_khau_bam": mat_khau_bam,
+                    "ten_hien_thi": ten_hien_thi,
+                    "vai_tro": vai_tro,
+                }
+            )
+            .execute()
+        )
+        return _chuan_hoa_nguoi_dung(res.data[0])
+
+    def cap_nhat_dang_nhap_sai(
+        self,
+        ma: int,
+        so_lan_nhap_sai: int,
+        khoa_dang_nhap_den: Optional[datetime],
+    ) -> Optional[dict[str, Any]]:
+        res = (
+            self._client.table("nguoi_dung")
+            .update(
+                {
+                    "so_lan_nhap_sai": so_lan_nhap_sai,
+                    "khoa_dang_nhap_den": (
+                        khoa_dang_nhap_den.isoformat() if khoa_dang_nhap_den else None
+                    ),
+                }
+            )
+            .eq("ma", ma)
+            .execute()
+        )
+        return _chuan_hoa_nguoi_dung(res.data[0]) if res.data else None
+
+    def cap_nhat_dang_nhap_thanh_cong(self, ma: int) -> Optional[dict[str, Any]]:
+        res = (
+            self._client.table("nguoi_dung")
+            .update(
+                {
+                    "so_lan_nhap_sai": 0,
+                    "khoa_dang_nhap_den": None,
+                    "lan_dang_nhap_gan_nhat": gio_hien_tai_vn().isoformat(),
+                }
+            )
+            .eq("ma", ma)
+            .execute()
+        )
+        return _chuan_hoa_nguoi_dung(res.data[0]) if res.data else None
+
+    def tang_phien_ban_token(self, ma: int) -> Optional[dict[str, Any]]:
+        hien_co = self.lay_nguoi_dung_theo_ma(ma)
+        if not hien_co:
+            return None
+        res = (
+            self._client.table("nguoi_dung")
+            .update({"phien_ban_token": hien_co["phien_ban_token"] + 1})
+            .eq("ma", ma)
+            .execute()
+        )
+        return _chuan_hoa_nguoi_dung(res.data[0]) if res.data else None
+
 
 class KhoTamCucBo(KhoDuLieu):
     """Kho lưu trữ tạm trong RAM dành riêng cho kiểm thử tự động và chạy thử khi chưa nối DB."""
@@ -2447,6 +2687,7 @@ class KhoTamCucBo(KhoDuLieu):
         self._chi_tieu: list[dict[str, Any]] = []
         self._ngan_sach: dict[str, dict[str, Any]] = {}
         self._chi_tieu_dinh_ky: list[dict[str, Any]] = []
+        self._nguoi_dung: list[dict[str, Any]] = []
         self._thiet_bi: dict[str, dict[str, Any]] = {}
         self._vi_tri: dict[str, Any] = _vi_tri_mac_dinh()
         self._lan_quet_cron_gan_nhat: Optional[datetime] = None
@@ -2458,8 +2699,23 @@ class KhoTamCucBo(KhoDuLieu):
             "chi_tieu": 0,
             "ngan_sach": 0,
             "chi_tieu_dinh_ky": 0,
+            "nguoi_dung": 0,
             "thiet_bi": 0,
         }
+        self._nap_tai_khoan_mac_dinh()
+
+    def _nap_tai_khoan_mac_dinh(self) -> None:
+        import os
+        from cong_cu.tao_tai_khoan_sql import bam_mat_khau_scrypt
+
+        ten = os.getenv("TAI_KHOAN_MAC_DINH", "haole2005tg").strip().lower() or "haole2005tg"
+        mat_khau = os.getenv("MAT_KHAU_MAC_DINH", "lenhuthao2005tg")
+        self.tao_nguoi_dung(
+            ten_dang_nhap=ten,
+            mat_khau_bam=bam_mat_khau_scrypt(mat_khau),
+            ten_hien_thi="Chủ nhân",
+            vai_tro="quan_tri",
+        )
 
     def _ma_ke_tiep(self, bang: str) -> int:
         self._dem[bang] += 1
@@ -2916,6 +3172,72 @@ class KhoTamCucBo(KhoDuLieu):
                 return True
         return False
 
+    def lay_nguoi_dung_theo_ten(self, ten_dang_nhap: str) -> Optional[dict[str, Any]]:
+        ten_chuan = ten_dang_nhap.strip().lower()
+        for muc in self._nguoi_dung:
+            if muc["ten_dang_nhap"] == ten_chuan:
+                return dict(muc)
+        return None
+
+    def lay_nguoi_dung_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        for muc in self._nguoi_dung:
+            if muc["ma"] == ma:
+                return dict(muc)
+        return None
+
+    def tao_nguoi_dung(
+        self,
+        ten_dang_nhap: str,
+        mat_khau_bam: str,
+        ten_hien_thi: str = "Chủ nhân",
+        vai_tro: str = "quan_tri",
+    ) -> dict[str, Any]:
+        ten_chuan = ten_dang_nhap.strip().lower()
+        ban_ghi = {
+            "ma": self._ma_ke_tiep("nguoi_dung"),
+            "ten_dang_nhap": ten_chuan,
+            "mat_khau_bam": mat_khau_bam,
+            "ten_hien_thi": ten_hien_thi,
+            "vai_tro": vai_tro,
+            "dang_hoat_dong": True,
+            "phien_ban_token": 1,
+            "so_lan_nhap_sai": 0,
+            "khoa_dang_nhap_den": None,
+            "lan_dang_nhap_gan_nhat": None,
+            "thoi_gian_tao": gio_hien_tai_vn(),
+        }
+        self._nguoi_dung.append(ban_ghi)
+        return dict(ban_ghi)
+
+    def cap_nhat_dang_nhap_sai(
+        self,
+        ma: int,
+        so_lan_nhap_sai: int,
+        khoa_dang_nhap_den: Optional[datetime],
+    ) -> Optional[dict[str, Any]]:
+        for muc in self._nguoi_dung:
+            if muc["ma"] == ma:
+                muc["so_lan_nhap_sai"] = so_lan_nhap_sai
+                muc["khoa_dang_nhap_den"] = khoa_dang_nhap_den
+                return dict(muc)
+        return None
+
+    def cap_nhat_dang_nhap_thanh_cong(self, ma: int) -> Optional[dict[str, Any]]:
+        for muc in self._nguoi_dung:
+            if muc["ma"] == ma:
+                muc["so_lan_nhap_sai"] = 0
+                muc["khoa_dang_nhap_den"] = None
+                muc["lan_dang_nhap_gan_nhat"] = gio_hien_tai_vn()
+                return dict(muc)
+        return None
+
+    def tang_phien_ban_token(self, ma: int) -> Optional[dict[str, Any]]:
+        for muc in self._nguoi_dung:
+            if muc["ma"] == ma:
+                muc["phien_ban_token"] = int(muc["phien_ban_token"]) + 1
+                return dict(muc)
+        return None
+
     def cap_nhat_cai_dat_vi_tri(
         self,
         vi_do: float,
@@ -3091,6 +3413,72 @@ class KhoTamCucBo(KhoDuLieu):
                 self._chi_tieu_dinh_ky.pop(chi_so)
                 return True
         return False
+
+    def lay_nguoi_dung_theo_ten(self, ten_dang_nhap: str) -> Optional[dict[str, Any]]:
+        ten_chuan = ten_dang_nhap.strip().lower()
+        for muc in self._nguoi_dung:
+            if muc["ten_dang_nhap"] == ten_chuan:
+                return dict(muc)
+        return None
+
+    def lay_nguoi_dung_theo_ma(self, ma: int) -> Optional[dict[str, Any]]:
+        for muc in self._nguoi_dung:
+            if muc["ma"] == ma:
+                return dict(muc)
+        return None
+
+    def tao_nguoi_dung(
+        self,
+        ten_dang_nhap: str,
+        mat_khau_bam: str,
+        ten_hien_thi: str = "Chủ nhân",
+        vai_tro: str = "quan_tri",
+    ) -> dict[str, Any]:
+        ten_chuan = ten_dang_nhap.strip().lower()
+        ban_ghi = {
+            "ma": self._ma_ke_tiep("nguoi_dung"),
+            "ten_dang_nhap": ten_chuan,
+            "mat_khau_bam": mat_khau_bam,
+            "ten_hien_thi": ten_hien_thi,
+            "vai_tro": vai_tro,
+            "dang_hoat_dong": True,
+            "phien_ban_token": 1,
+            "so_lan_nhap_sai": 0,
+            "khoa_dang_nhap_den": None,
+            "lan_dang_nhap_gan_nhat": None,
+            "thoi_gian_tao": gio_hien_tai_vn(),
+        }
+        self._nguoi_dung.append(ban_ghi)
+        return dict(ban_ghi)
+
+    def cap_nhat_dang_nhap_sai(
+        self,
+        ma: int,
+        so_lan_nhap_sai: int,
+        khoa_dang_nhap_den: Optional[datetime],
+    ) -> Optional[dict[str, Any]]:
+        for muc in self._nguoi_dung:
+            if muc["ma"] == ma:
+                muc["so_lan_nhap_sai"] = so_lan_nhap_sai
+                muc["khoa_dang_nhap_den"] = khoa_dang_nhap_den
+                return dict(muc)
+        return None
+
+    def cap_nhat_dang_nhap_thanh_cong(self, ma: int) -> Optional[dict[str, Any]]:
+        for muc in self._nguoi_dung:
+            if muc["ma"] == ma:
+                muc["so_lan_nhap_sai"] = 0
+                muc["khoa_dang_nhap_den"] = None
+                muc["lan_dang_nhap_gan_nhat"] = gio_hien_tai_vn()
+                return dict(muc)
+        return None
+
+    def tang_phien_ban_token(self, ma: int) -> Optional[dict[str, Any]]:
+        for muc in self._nguoi_dung:
+            if muc["ma"] == ma:
+                muc["phien_ban_token"] = int(muc["phien_ban_token"]) + 1
+                return dict(muc)
+        return None
 
 
 _kho_mac_dinh: Optional[KhoDuLieu] = None

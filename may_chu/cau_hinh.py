@@ -14,7 +14,7 @@ load_dotenv(THU_MUC_GOC / ".env")
 
 TEN_DU_AN = "Vợ yêu"
 MO_TA_DU_AN = "Trợ lý nhắc nhở & theo dõi thói quen cá nhân"
-PHIEN_BAN_GIAO_DIEN = "2026.12.24.5"
+PHIEN_BAN_GIAO_DIEN = "2026.12.25.1"
 
 try:
     MUI_GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -36,6 +36,7 @@ class CaiDatHeThong:
     vapid_private_key: str
     vapid_email: str
     cron_secret: str
+    jwt_secret: str
     ma_pin_ca_nhan: str
     la_vercel: bool
 
@@ -54,6 +55,7 @@ def lay_cai_dat() -> CaiDatHeThong:
         vapid_private_key=os.getenv("VAPID_PRIVATE_KEY", "").strip(),
         vapid_email=os.getenv("VAPID_EMAIL", "").strip(),
         cron_secret=os.getenv("CRON_SECRET", "").strip(),
+        jwt_secret=os.getenv("JWT_SECRET", "").strip(),
         ma_pin_ca_nhan=os.getenv("MA_PIN_CA_NHAN", "").strip(),
         la_vercel=os.getenv("VERCEL", "") == "1",
     )

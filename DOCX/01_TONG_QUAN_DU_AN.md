@@ -63,13 +63,14 @@ BotChatAi/
 ├── cong_cu/
 │   ├── google_apps_script_cron.gs      # Mã Google Apps Script chạy mỗi 1 phút bằng Gmail để đánh thức quét nhắc hẹn
 │   ├── tao_icon_badge.py               # Script tạo ảnh badge-96.png nền trong suốt cho thông báo Android
-│   └── tao_khoa_vapid.py               # Tiện ích sinh cặp khóa VAPID và chuỗi CRON_SECRET
+│   ├── tao_khoa_vapid.py               # Tiện ích sinh cặp khóa VAPID và chuỗi CRON_SECRET
+│   └── tao_tai_khoan_sql.py            # Tiện ích CLI sinh câu lệnh SQL nạp tài khoản băm scrypt
 ├── csdl/
-│   └── khoi_tao_supabase.sql           # Script SQL (idempotent) tạo 10 bảng, index và bật RLS trên Supabase
+│   └── khoi_tao_supabase.sql           # Script SQL (idempotent) tạo 11 bảng, index và bật RLS trên Supabase
 ├── may_chu/
 │   ├── __init__.py                     # Đánh dấu package Python may_chu
-│   ├── bao_mat.py                      # Xác thực mã PIN cá nhân bằng JWT HS256 lưu trong HttpOnly Cookie
-│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.24.5") & múi giờ UTC+7
+│   ├── bao_mat.py                      # Xác thực tài khoản scrypt + JWT HS256 (365 ngày) lưu trong HttpOnly Cookie
+│   ├── cau_hinh.py                     # Đọc biến môi trường, PHIEN_BAN_GIAO_DIEN ("2026.12.25.1") & múi giờ UTC+7
 │   ├── ket_noi_csdl.py                 # Lớp trừu tượng KhoDuLieu + 3 cài đặt: KhoPostgres, KhoSupabase, KhoTamCucBo
 │   ├── luoc_do.py                      # Các Pydantic BaseModel validate dữ liệu vào/ra cho toàn bộ API
 │   ├── ung_dung.py                     # Khởi tạo FastAPI app, gắn 9 router, /api/suc-khoe & static cục bộ
@@ -93,7 +94,7 @@ BotChatAi/
 │       ├── thoi_tiet.py                # API /api/thoi-tiet/* quản lý tọa độ GPS & tra cứu dự báo
 │       ├── thong_bao.py                # API /api/thong-bao/* đăng ký Push, gửi thử & xem nhịp tim Cron
 │       ├── tro_chuyen.py               # API /api/tin-nhan & POST /api/tro-chuyen (hỗ trợ ảnh Base64)
-│       └── xac_thuc.py                 # API /api/xac-thuc/* mở khóa/khóa ứng dụng bằng mã PIN
+│       └── xac_thuc.py                 # API /api/xac-thuc/* đăng nhập tài khoản, JWT 365 ngày & đăng xuất tất cả thiết bị
 ├── giao_dien/
 │   ├── index.html                      # Giao diện đơn trang 5 tab, hộp thoại Cài đặt, chuông nhắc & màn hình khóa PIN
 │   ├── manifest.json                   # Khai báo PWA ("Vợ yêu", standalone, theme #1A1AFF)
@@ -102,6 +103,7 @@ BotChatAi/
 │   ├── kieu_dang/
 │   │   └── tuy_chinh.css               # CSS tùy biến bổ sung cho Tailwind: Dark Mode (#0F172A), cuộn mượt, ẩn thanh cuộn
 │   └── ma_nguon/
+│       ├── bong_bong_chat.js           # Bong bóng chat nổi kéo thả trên Mobile & cửa sổ Mini-Chat nhanh
 │       ├── bottom_sheet.js             # Quản lý Bottom Sheet (Mobile) / Modal gọn (Desktop) cho các form thêm mới
 │       ├── chi_tieu_ui.js              # UI Sub-tab Chi tiêu (ngân sách, Chart.js doughnut, danh mục, + Ghi nhanh, Sửa/Xóa)
 │       ├── chuong_bao.js               # Tổng hợp 3 kiểu chuông bằng Web Audio API & điều khiển rung điện thoại
@@ -118,14 +120,14 @@ BotChatAi/
 │       ├── trang_thai_trong.js         # Thành phần trạng thái trống bấm được (+ Thêm mục đầu tiên & Nhờ Vợ yêu)
 │       └── ung_dung.js                 # Điểm điều phối chính: Today Strip, Badges, Bottom Sheet, đồng bộ 15s & CRUD
 └── kiem_thu/
-    └── test_api_nen_tang.py            # Bộ kiểm thử tự động pytest (35 test cases) chạy trên KhoTamCucBo
+    └── test_api_nen_tang.py            # Bộ kiểm thử tự động pytest (37 test cases) chạy trên KhoTamCucBo
 ```
 
 ---
 
 ## 3. Cấu trúc Cơ sở dữ liệu (Supabase)
 
-Tất cả 10 bảng trong schema `public` đều đã bật **Row Level Security (`RLS`)** để chặn truy cập từ `anon` key phía trình duyệt; Backend truy vấn qua `DATABASE_URL` (ưu tiên `KhoPostgres` với `SimpleConnectionPool`) hoặc `SUPABASE_URL` + `SUPABASE_KEY` (`KhoSupabase`).
+Tất cả 11 bảng trong schema `public` đều đã bật **Row Level Security (`RLS`)** để chặn truy cập từ `anon` key phía trình duyệt; Backend truy vấn qua `DATABASE_URL` (ưu tiên `KhoPostgres` với `SimpleConnectionPool`) hoặc `SUPABASE_URL` + `SUPABASE_KEY` (`KhoSupabase`).
 
 | Tên bảng | Cột & Kiểu dữ liệu | Ràng buộc / Enum / Trạng thái trong code |
 | --- | --- | --- |
@@ -139,19 +141,21 @@ Tất cả 10 bảng trong schema `public` đều đã bật **Row Level Securit
 | **`public.chi_tieu`** | `ma` `bigserial PK`<br>`so_tien` `bigint NOT NULL`<br>`danh_muc` `text NOT NULL`<br>`mo_ta` `text NOT NULL`<br>`ngay_chi` `date NOT NULL DEFAULT current_date`<br>`thoi_gian_tao` `timestamptz NOT NULL DEFAULT now()` | - `so_tien > 0`<br>- `danh_muc`: `'an_uong'`, `'di_chuyen'`, `'nha_cua'`, `'mua_sam'`, `'hoc_tap'`, `'giai_tri'`, `'khac'`<br>- Index: `(ngay_chi DESC, ma DESC)` và `(danh_muc, ngay_chi)` |
 | **`public.ngan_sach_chi_tieu`** | `ma` `bigserial PK`<br>`thang_nam` `text NOT NULL UNIQUE`<br>`han_muc_thang` `bigint NOT NULL DEFAULT 3000000`<br>`thoi_gian_cap_nhat` `timestamptz NOT NULL DEFAULT now()` | - `thang_nam`: định dạng `YYYY-MM`<br>- `han_muc_thang > 0` |
 | **`public.chi_tieu_dinh_ky`** | `ma` `bigserial PK`<br>`mo_ta` `text NOT NULL`<br>`so_tien` `bigint NOT NULL`<br>`danh_muc` `text NOT NULL`<br>`ngay_trong_thang` `integer NOT NULL`<br>`tu_dong_ghi` `boolean NOT NULL DEFAULT false`<br>`thang_da_xu_ly` `text NULL`<br>`dang_hoat_dong` `boolean NOT NULL DEFAULT true`<br>`thoi_gian_tao` `timestamptz NOT NULL DEFAULT now()` | - `ngay_trong_thang` `1–31`<br>- `tu_dong_ghi`: tự ghi hoặc nhắc xác nhận<br>- `thang_da_xu_ly`: `YYYY-MM` chống đúp<br>- Index: `(dang_hoat_dong, ngay_trong_thang)` |
+| **`public.nguoi_dung`** | `ma` `bigserial PK`<br>`ten_dang_nhap` `text NOT NULL UNIQUE`<br>`mat_khau_bam` `text NOT NULL`<br>`ten_hien_thi` `text NOT NULL DEFAULT 'Chủ nhân'`<br>`vai_tro` `text NOT NULL DEFAULT 'quan_tri'`<br>`dang_hoat_dong` `boolean NOT NULL DEFAULT true`<br>`phien_ban_token` `integer NOT NULL DEFAULT 1`<br>`so_lan_nhap_sai` `integer NOT NULL DEFAULT 0`<br>`khoa_dang_nhap_den` `timestamptz NULL`<br>`lan_dang_nhap_gan_nhat` `timestamptz NULL`<br>`thoi_gian_tao` `timestamptz NOT NULL DEFAULT now()` | - `mat_khau_bam`: định dạng `scrypt$salt_hex$hash_hex`<br>- Sai 5 lần khóa 15 phút (`429`)<br>- `phien_ban_token`: tăng +1 khi đăng xuất tất cả thiết bị<br>- Index: `ten_dang_nhap` |
 
 ---
 
 ## 4. Danh sách API Endpoints (Backend)
 
-Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/api/tro-chuyen`, `/api/nhac-nho`, `/api/thoi-quen`, `/api/ke-hoach`, `/api/thoi-tiet`, `/api/thong-bao` được bảo vệ bởi `yeu_cau_xac_thuc` (chỉ kiểm tra cookie JWT khi đã đặt `MA_PIN_CA_NHAN`); nhóm `/api/lich-tu-dong/*` bảo vệ bởi `xac_thuc_cron` (`?key=`, header `X-Cron-Secret`, hoặc `Authorization: Bearer`).
+Nhóm xác thực/sức khỏe không yêu cầu cookie đăng nhập; toàn bộ 9 router nghiệp vụ (`/api/tin-nhan`, `/api/tro-chuyen`, `/api/nhac-nho`, `/api/thoi-quen`, `/api/ke-hoach`, `/api/chi-tieu`, `/api/thoi-tiet`, `/api/thong-bao`) đều được bảo vệ bởi `yeu_cau_xac_thuc` (kiểm tra JWT `phien_vo_yeu` và đối chiếu `phien_ban_token` trên CSDL); nhóm `/api/lich-tu-dong/*` bảo vệ bởi `xac_thuc_cron` (`?key=`, header `X-Cron-Secret`, hoặc `Authorization: Bearer`).
 
 | Method | Đường dẫn | Tham số (Query / Body) | Mô tả ngắn & dữ liệu trả về |
 | --- | --- | --- | --- |
-| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.24.5`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/PIN |
-| `GET` | `/api/xac-thuc/trang-thai` | Không | Trả về `{ yeu_cau_pin, da_dang_nhap }` |
-| `POST` | `/api/xac-thuc/dang-nhap` | Body: `{ ma_pin }` | Đối chiếu PIN, cấp JWT `phien_vo_yeu` vào HttpOnly Cookie (`30` ngày) |
-| `POST` | `/api/xac-thuc/dang-xuat` | Không | Xóa cookie phiên `phien_vo_yeu` |
+| `GET` | `/api/suc-khoe` | Không | Kiểm tra server, `phien_ban` (`2026.12.25.1`), `che_do_csdl`, `gio_viet_nam`, cờ Gemini/VAPID/đăng nhập |
+| `GET` | `/api/xac-thuc/trang-thai` | Không | Trả về `{ yeu_cau_dang_nhap, da_dang_nhap, nguoi_dung }` kèm Sliding Refresh cookie nếu còn < 180 ngày |
+| `POST` | `/api/xac-thuc/dang-nhap` | Body: `{ ten_dang_nhap, mat_khau, ghi_nho_thiet_bi? }` | Kiểm tra `scrypt`, khóa 15p nếu sai 5 lần (`429`), cấp JWT `phien_vo_yeu` (`365` ngày hoặc `1` ngày) |
+| `POST` | `/api/xac-thuc/dang-xuat` | Không | Xóa cookie phiên `phien_vo_yeu` trên thiết bị hiện tại |
+| `POST` | `/api/xac-thuc/dang-xuat-tat-ca` | Cookie/Bearer JWT | Tăng `phien_ban_token + 1` thu hồi mọi thiết bị và xóa cookie hiện tại |
 | `GET` | `/api/tin-nhan` | Query: `gioi_han` (`1–500`, mặc định `100`) | Lấy lịch sử `tin_nhan` theo thời gian tăng dần |
 | `POST` | `/api/tro-chuyen` | Body: `{ noi_dung, hinh_anh_base64?, loai_mime_anh? }` | Lưu tin nhắn, chạy Gemini Function Calling/Vision, trả `{ tin_nhan_nguoi_dung, tin_nhan_tro_ly, cap_nhat_du_lieu }` |
 | `GET` | `/api/nhac-nho` | Query: `trang_thai?` | Liệt kê nhắc nhở (lọc tùy chọn theo trạng thái) |
@@ -247,7 +251,8 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
   - **Thói quen (`ung_dung.js`)**: Thanh tiến độ ngày ở đầu tab, thẻ check-list 2 dòng với vòng tròn check-in lớn (`✓`) + 1 dòng chuỗi/kỷ lục + nút menu **`⋮`** chứa thao tác `Xóa`.
   - **Kế hoạch (`ke_hoach_ui.js`)**: 3 mục `Hôm nay` / `Tuần này` / `Tháng này`, thanh chọn ngày gọn (ẩn thanh tiến độ khi `0/0`), điều hướng **`◀` / `▶`** + `Hôm nay`, nút **`Dời khi khác`**.
   - **Thống kê (`thong_ke_ui.js` & `chi_tieu_ui.js`)**: Gồm 2 mục con **`Thói quen` | `Chi tiêu`**; khoảng ngày tiếng Việt `18/12 – 24/12/2026`, biểu đồ **Rounded Bar Chart** tô sáng ngày hôm nay và khoảng đệm đáy `pb-24` tránh thanh điều hướng.
-  - **Cài đặt 2 tầng (`⚙️`) & Hướng dẫn nhanh 30 giây (`huong_dan_nhanh.js`)**: Nhóm 1 (Dark Mode, 3 kiểu chuông, Vị trí & Thời tiết rút gọn 1 dòng + nút `Đổi nơi`, `Cách dùng nhanh`, `Cài ứng dụng PWA`); Nhóm 2 thu gọn trong `<details>` (`Thông báo đẩy`, `Báo giờ khi tắt app 24/7`, `Làm mới dữ liệu`, `Khóa PIN`). Modal hướng dẫn 30 giây hiện 1 lần đầu với 4 câu chat mẫu bấm thử trực tiếp.
+  - **Cài đặt 2 tầng (`⚙️`) & Hướng dẫn nhanh 30 giây (`huong_dan_nhanh.js`)**: Thẻ tài khoản đang đăng nhập (`Đăng xuất`), Nhóm 1 (Dark Mode, Bong bóng chat nhanh, 3 kiểu chuông, Vị trí & Thời tiết rút gọn 1 dòng + nút `Đổi nơi`, `Cách dùng nhanh`, `Cài ứng dụng PWA`); Nhóm 2 thu gọn trong `<details>` (`Thông báo đẩy`, `Báo giờ khi tắt app 24/7`, `Làm mới dữ liệu`, `Đăng xuất tất cả thiết bị`). Modal hướng dẫn 30 giây hiện 1 lần đầu với 4 câu chat mẫu bấm thử trực tiếp.
+  - **Vạch chia ngày chat & Bong bóng chat nổi (`khung_chat.js` & `bong_bong_chat.js`)**: Nhóm tin nhắn theo ngày chuẩn `Asia/Ho_Chi_Minh` (`Hôm nay`, `Hôm qua`, `Thứ X, dd/mm`), tự chèn vạch chia khi qua nửa đêm; bong bóng chat nổi 52×52px kéo thả dính mép trên Mobile khi ở tab khác để mở Mini-Chat Pop-up nhanh (kèm tài liệu mở rộng Android Native tại `02_KE_HOACH_BONG_BONG_CHAT_MOBILE.md`).
 - **Action Cards & Dark Mode**:
   - **Action Cards (`khung_chat.js`)**: Phân biệt bằng **viền trái 4px theo màu** (`nhac_nho` xanh dương, `ke_hoach` tím, `thoi_quen` xanh lá, `chi_tieu` cam), bấm vào tiêu đề để nhảy tới tab tương ứng và giữ nguyên các nút thao tác (`[Sửa giờ]`, `[Hủy]`, `[Đã xong]`, `[Dời khi khác]`, `[Sửa]`, `[Xóa]`).
   - **Dark Mode (`giao_dien_toi.js` + `tuy_chinh.css`)**: Thêm class `dark` trên `<html>`, lưu `localStorage("vo_yeu_dark_mode")`, đổi `meta[name="theme-color"]` giữa `#1A1AFF` (sáng) và `#0F172A` (tối), phát sự kiện `vo-yeu-doi-giao-dien` để Chart.js đổi màu trục/lưới.
@@ -272,15 +277,15 @@ Nhóm xác thực/sức khỏe không khóa PIN; các route `/api/tin-nhan`, `/a
 - Kết nối CSDL: `DATABASE_URL` *(ưu tiên)*, hoặc cặp `SUPABASE_URL`, `SUPABASE_KEY`
 - AI Gemini: `GEMINI_API_KEY`, `GEMINI_MODEL`
 - Web Push VAPID: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_EMAIL`
-- Bảo mật & Tự động hóa: `CRON_SECRET`, `MA_PIN_CA_NHAN`
+- Bảo mật & Tự động hóa: `CRON_SECRET`, `JWT_SECRET`, *(tùy chọn cục bộ: `TAI_KHOAN_MAC_DINH`, `MAT_KHAU_MAC_DINH`)*
 
 ### Tính năng đã hoàn thiện vs. Lưu ý vận hành
 
 - **Đã hoàn thiện & kiểm chứng**:
   - Toàn bộ 4 giai đoạn cốt lõi (PWA 5 tab, 7 bảng Supabase có RLS, Gemini Function Calling + Vision + giọng nói, Web Push VAPID kèm icon/badge Android & chuông Messenger, lập lịch tự động & cơ chế khóa PIN JWT).
   - Các nâng cấp mở rộng: Sửa giờ inline ở danh sách Nhắc nhở, Action Cards viền màu tương tác trong chat, Dark Mode, biểu đồ Chart.js, Kế hoạch điều hướng `◀`/`▶` + khung giờ + nhắc mở màn / hỏi thăm `[Đã xong]` & `[Dời khi khác]` / nhắc gom 08:00 & 15:00, AI thời tiết Open-Meteo (bảng tọa độ 63 tỉnh VN + GPS + `06:00` sáng + nhắc sắp mưa), Ghi chép chi tiêu & sub-tab Thống kê Chi tiêu, và đợt nâng cấp UX 5 hạng mục (Today Strip, Nav Badges, Bottom Sheet `+`, Menu `+` chat + Toast, Cài đặt 2 tầng, Actionable Empty State & Hướng dẫn nhanh 30s).
-  - Bộ kiểm thử tự động `pytest kiem_thu/test_api_nen_tang.py` có **35 test cases** chạy qua hoàn toàn trên `KhoTamCucBo`.
+  - Bộ kiểm thử tự động `pytest kiem_thu/test_api_nen_tang.py` có **37 test cases** chạy qua hoàn toàn trên `KhoTamCucBo`.
 - **Lưu ý / Phần đang chủ động giữ cấu hình hoặc phụ thuộc dịch vụ ngoài**:
-  - **`MA_PIN_CA_NHAN` hiện chưa bật trên Vercel**: theo yêu cầu trước đó của chủ dự án, khóa PIN tạm giữ trống để dùng nhanh trong giai đoạn hoàn thiện; khi công khai lâu dài nên đặt giá trị cho `MA_PIN_CA_NHAN` trên Vercel Environment Variables (cũng giúp API `/api/thong-bao/trang-thai-cron` chỉ trả khóa `CRON_SECRET` sau khi đã xác thực PIN).
+  - **Xác thực tài khoản & `JWT_SECRET`**: Tất cả 9 router nghiệp vụ hiện đã bắt buộc đăng nhập qua `public.nguoi_dung` + JWT `phien_vo_yeu` (lưu 365 ngày + Sliding Refresh). Trên Vercel nên cấu hình `JWT_SECRET` cố định để token không bị mất hiệu lực khi đổi secret.
   - **Nhắc hẹn chính xác từng phút khi tắt app phụ thuộc Trigger bên ngoài**: vì Vercel Hobby chỉ chạy Cron 1 lần/ngày, độ chính xác từng phút lúc khóa màn hình phụ thuộc vào Trigger **`1 phút một lần`** đang cấu hình trên **Google Apps Script** (có thể theo dõi trạng thái xanh/vàng ngay trong `⚙️ Cài đặt -> Báo giờ khi tắt app (24/7)`).
   - **Tách biệt kho dữ liệu khi test vs production**: `pytest` dùng `KhoTamCucBo` (RAM) và mock Open-Meteo/Web Push/Gemini; trên production dùng `KhoPostgres` kết nối Supabase Pooler.

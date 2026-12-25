@@ -378,8 +378,24 @@ export function khoiTaoDangKyThongBao({
     }
   }
 
+  async function huyDangKyThongBao() {
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+      const reg = await navigator.serviceWorker.getRegistration("/");
+      if (!reg) return;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        await sub.unsubscribe();
+      }
+      capNhatTrangThaiNut(false);
+    } catch (_) {
+      // Không chặn đăng xuất nếu trình duyệt không hỗ trợ hủy push
+    }
+  }
+
   return {
     kiemTraSubscriptionHienCo,
+    huyDangKyThongBao,
     batDauQuetNhacHen,
     dungQuetNhacHen,
     kiemTraDenHanNgay,

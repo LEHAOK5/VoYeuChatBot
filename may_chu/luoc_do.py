@@ -86,6 +86,19 @@ class DangNhapPin(BaseModel):
     ma_pin: str = Field(..., min_length=1, max_length=128)
 
 
+class DangNhapTaiKhoan(BaseModel):
+    ten_dang_nhap: str = Field(..., min_length=1, max_length=100)
+    mat_khau: str = Field(..., min_length=1, max_length=256)
+    ghi_nho_thiet_bi: bool = True
+
+
+class ThongTinNguoiDung(BaseModel):
+    ma: int
+    ten_dang_nhap: str
+    ten_hien_thi: str
+    vai_tro: str
+
+
 class ThongKeNgay(BaseModel):
     ngay_iso: str
     nhan_ngay: str

@@ -153,3 +153,25 @@ alter table public.cai_dat_nguoi_dung enable row level security;
 alter table public.chi_tieu enable row level security;
 alter table public.ngan_sach_chi_tieu enable row level security;
 alter table public.chi_tieu_dinh_ky enable row level security;
+
+-- =========================================================================
+-- 11. Bảng người dùng (xác thực tài khoản & lưu phiên đăng nhập lâu dài)
+-- =========================================================================
+create table if not exists public.nguoi_dung (
+    ma bigserial primary key,
+    ten_dang_nhap text not null unique,
+    mat_khau_bam text not null,
+    ten_hien_thi text not null default 'Chủ nhân',
+    vai_tro text not null default 'quan_tri',
+    dang_hoat_dong boolean not null default true,
+    phien_ban_token integer not null default 1,
+    so_lan_nhap_sai integer not null default 0,
+    khoa_dang_nhap_den timestamptz null,
+    lan_dang_nhap_gan_nhat timestamptz null,
+    thoi_gian_tao timestamptz not null default now()
+);
+
+create index if not exists idx_nguoi_dung_ten_dang_nhap
+    on public.nguoi_dung (ten_dang_nhap);
+
+alter table public.nguoi_dung enable row level security;

@@ -291,3 +291,61 @@ html.dark textarea::placeholder {
 html.dark .cuon-muot {
   scrollbar-color: rgba(148, 158, 255, 0.35) transparent;
 }
+
+/* Vạch chia ngày trong khung trò chuyện */
+.vach-chia-ngay {
+  display: flex;
+  justify-content: center;
+  margin: 0.75rem 0 0.5rem;
+}
+
+.vach-chia-ngay > span {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  background-color: rgba(226, 232, 240, 0.75);
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0.2rem 0.75rem;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(4px);
+}
+
+html.dark .vach-chia-ngay > span {
+  background-color: rgba(30, 41, 59, 0.9);
+  color: #CBD5E1;
+  border: 1px solid #334155;
+}
+
+/* Bong bóng chat nổi trong ứng dụng (chỉ Mobile) */
+.bong-bong-noi {
+  position: fixed;
+  z-index: 42;
+  width: 52px;
+  height: 52px;
+  border-radius: 9999px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 8px 24px -4px rgba(26, 26, 255, 0.42), 0 0 0 2px rgba(255, 255, 255, 0.85);
+  transition: transform 0.15s ease, left 0.2s ease, top 0.2s ease;
+}
+
+.bong-bong-noi.dang-keo {
+  transition: none !important;
+  transform: scale(1.08);
+}
+
+html.dark .bong-bong-noi {
+  box-shadow: 0 8px 24px -4px rgba(59, 91, 255, 0.55), 0 0 0 2px rgba(30, 41, 59, 0.95);
+}
+
+.mini-chat-popup {
+  position: fixed;
+  z-index: 43;
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  left: 0.75rem;
+  right: 0.75rem;
+  max-height: 62dvh;
+}

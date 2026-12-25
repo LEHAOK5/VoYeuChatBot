@@ -13,6 +13,74 @@ import { NHAN_DANH_MUC, dinhDangNgayChiVN, dinhDangTienVND } from "./chi_tieu_ui
 import { khoiTaoGiongNoi } from "./giong_noi.js";
 import { nenHinhAnhChoChat } from "./hinh_anh.js";
 
+function _layNgayVN(isoString) {
+  if (!isoString) return "";
+  try {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(d);
+  } catch (_) {
+    return "";
+  }
+}
+
+function _dinhDangNgayGioDayDuVN(isoString) {
+  if (!isoString) return "";
+  try {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "";
+    const gio = d.toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Ho_Chi_Minh",
+    });
+    const ngay = d.toLocaleDateString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: "Asia/Ho_Chi_Minh",
+    });
+    return `${gio} • ${ngay}`;
+  } catch (_) {
+    return "";
+  }
+}
+
+function _dinhDangNhanVachNgay(ngayYMD) {
+  if (!ngayYMD) return "";
+  const homNayYMD = _layNgayVN(new Date().toISOString());
+  const homQuaYMD = _layNgayVN(new Date(Date.now() - 86400_000).toISOString());
+  if (ngayYMD === homNayYMD) return "Hôm nay";
+  if (ngayYMD === homQuaYMD) return "Hôm qua";
+
+  const [namStr, thangStr, ngayStr] = ngayYMD.split("-");
+  const namHienTai = homNayYMD.split("-")[0];
+  const mocGiuaTrua = new Date(`${ngayYMD}T12:00:00+07:00`);
+  const thu = new Intl.DateTimeFormat("vi-VN", {
+    weekday: "long",
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(mocGiuaTrua);
+  if (namStr === namHienTai) {
+    return `${thu}, ${ngayStr}/${thangStr}`;
+  }
+  return `${thu}, ${ngayStr}/${thangStr}/${namStr}`;
+}
+
+function _taoVachChiaNgay(ngayYMD) {
+  const boc = document.createElement("div");
+  boc.className = "vach-chia-ngay";
+  boc.dataset.ngay = ngayYMD;
+  const nhan = document.createElement("span");
+  nhan.textContent = _dinhDangNhanVachNgay(ngayYMD);
+  boc.appendChild(nhan);
+  return boc;
+}
+
 function dinhDangGioVN(isoString) {
   if (!isoString) return "";
   try {
@@ -739,9 +807,11 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) 
 
   function taoPhanTuTinNhan(tinNhan) {
     const laNguoiDung = tinNhan.vai_tro === "nguoi_dung";
+    const ngayTinNhan = _layNgayVN(tinNhan.thoi_gian_tao) || _layNgayVN(new Date().toISOString());
 
     const khungNgoai = document.createElement("div");
     khungNgoai.className = `hieu-ung-tin-nhan flex ${laNguoiDung ? "justify-end" : "justify-start"}`;
+    khungNgoai.dataset.ngay = ngayTinNhan;
 
     const bongChat = document.createElement("div");
     bongChat.className = laNguoiDung
@@ -761,6 +831,7 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) 
     bongChat.appendChild(doanNoiDung);
 
     const thoiGian = dinhDangGioVN(tinNhan.thoi_gian_tao);
+    const thoiGianDayDu = _dinhDangNgayGioDayDuVN(tinNhan.thoi_gian_tao);
     const dsKem = !laNguoiDung && Array.isArray(tinNhan.du_lieu_kem) ? tinNhan.du_lieu_kem : [];
     const ketThucBangChiTieu = dsKem.length > 0 && dsKem[dsKem.length - 1]?.loai === "chi_tieu";
 
@@ -772,10 +843,16 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) 
 
     if (thoiGian && !ketThucBangChiTieu) {
       const nhanGio = document.createElement("div");
-      nhanGio.className = `mt-1 text-right text-[10px] tabular-nums ${
+      nhanGio.className = `mt-1 cursor-pointer select-none text-right text-[10px] tabular-nums ${
         laNguoiDung ? "text-chu_dao-100" : "text-slate-400"
       }`;
       nhanGio.textContent = thoiGian;
+      if (thoiGianDayDu) {
+        nhanGio.title = thoiGianDayDu;
+        nhanGio.addEventListener("click", () => {
+          nhanGio.textContent = nhanGio.textContent === thoiGian ? thoiGianDayDu : thoiGian;
+        });
+      }
       bongChat.appendChild(nhanGio);
     }
 
@@ -787,16 +864,28 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) 
     danhSachEl.scrollTop = danhSachEl.scrollHeight;
   }
 
+  function themTinNhanVaoKhung(tinNhan) {
+    const ngayMoi = _layNgayVN(tinNhan.thoi_gian_tao) || _layNgayVN(new Date().toISOString());
+    const cacPhanTuCoNgay = danhSachEl.querySelectorAll("[data-ngay]");
+    const ngayCuoi = cacPhanTuCoNgay.length
+      ? cacPhanTuCoNgay[cacPhanTuCoNgay.length - 1].dataset.ngay
+      : "";
+    if (ngayMoi && ngayMoi !== ngayCuoi) {
+      danhSachEl.appendChild(_taoVachChiaNgay(ngayMoi));
+    }
+    const phanTu = taoPhanTuTinNhan(tinNhan);
+    danhSachEl.appendChild(phanTu);
+    return phanTu;
+  }
+
   function hienThiLoiChaoNeuTrong() {
     if (danhSachEl.children.length > 0) return;
-    danhSachEl.appendChild(
-      taoPhanTuTinNhan({
-        vai_tro: "tro_ly",
-        noi_dung:
-          "Chào anh yêu! Em là Vợ yêu — trợ lý nhắc nhở & theo dõi thói quen hằng ngày của anh. Anh cứ nhắn, nói hoặc gửi ảnh thời khóa biểu cho em nhé!",
-        thoi_gian_tao: new Date().toISOString(),
-      })
-    );
+    themTinNhanVaoKhung({
+      vai_tro: "tro_ly",
+      noi_dung:
+        "Chào anh yêu! Em là Vợ yêu — trợ lý nhắc nhở & theo dõi thói quen hằng ngày của anh. Anh cứ nhắn, nói hoặc gửi ảnh thời khóa biểu cho em nhé!",
+      thoi_gian_tao: new Date().toISOString(),
+    });
   }
 
   let chuKyCu = "";
@@ -805,16 +894,27 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) 
     const ds = await layLichSuTinNhan(100);
     const chuKyMoi = `${ds.length}:${ds.length ? ds[ds.length - 1].ma : 0}`;
     if (chuKyMoi === chuKyCu && danhSachEl.children.length > 0) {
-      return;
+      return ds;
     }
+    const daCoLichSuTruoc = chuKyCu !== "";
     chuKyCu = chuKyMoi;
 
     danhSachEl.innerHTML = "";
+    let ngayDangHienThi = "";
     ds.forEach((tn) => {
+      const ngayTn = _layNgayVN(tn.thoi_gian_tao);
+      if (ngayTn && ngayTn !== ngayDangHienThi) {
+        danhSachEl.appendChild(_taoVachChiaNgay(ngayTn));
+        ngayDangHienThi = ngayTn;
+      }
       danhSachEl.appendChild(taoPhanTuTinNhan(tn));
     });
     hienThiLoiChaoNeuTrong();
     cuonXuongCuoi();
+    if (daCoLichSuTruoc && ds.length > 0) {
+      window.dispatchEvent(new CustomEvent("vo-yeu-tin-nhan-moi", { detail: ds[ds.length - 1] }));
+    }
+    return ds;
   }
 
   async function xuLyGui(noiDung) {
@@ -832,12 +932,11 @@ export function khoiTaoKhungChat({ khiCoCapNhatDuLieu, khiCoLoi, khiCanMoTab }) 
       ? (sach ? `[Đã gửi kèm 1 hình ảnh]\n${sach}` : "[Đã gửi 1 hình ảnh để phân tích]")
       : sach;
 
-    const tinTam = taoPhanTuTinNhan({
+    const tinTam = themTinNhanVaoKhung({
       vai_tro: "nguoi_dung",
       noi_dung: vanBanHienTam,
       thoi_gian_tao: new Date().toISOString(),
     });
-    danhSachEl.appendChild(tinTam);
     cuonXuongCuoi();
     dangTraLoiEl.classList.remove("hidden");
 

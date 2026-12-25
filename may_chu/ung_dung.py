@@ -53,6 +53,7 @@ def kiem_tra_suc_khoe(kho: KhoDuLieu = Depends(lay_kho_du_lieu)):
         "gio_viet_nam": gio_hien_tai_vn().isoformat(),
         "da_cau_hinh_gemini": bool(cai_dat.gemini_api_key),
         "da_cau_hinh_vapid": bool(cai_dat.vapid_public_key and cai_dat.vapid_private_key),
+        "yeu_cau_dang_nhap": True,
         "yeu_cau_pin": bool(cai_dat.ma_pin_ca_nhan),
         "la_cuc_bo": not cai_dat.la_vercel,
     }

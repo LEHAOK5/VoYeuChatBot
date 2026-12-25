@@ -40,17 +40,31 @@ export function layTrangThaiXacThuc() {
   return goiApi("/api/xac-thuc/trang-thai");
 }
 
-export function dangNhapPin(maPin) {
+export function dangNhapTaiKhoan(tenDangNhap, matKhau, ghiNhoThietBi = true) {
   return goiApi("/api/xac-thuc/dang-nhap", {
     method: "POST",
-    body: JSON.stringify({ ma_pin: maPin }),
+    body: JSON.stringify({
+      ten_dang_nhap: tenDangNhap,
+      mat_khau: matKhau,
+      ghi_nho_thiet_bi: ghiNhoThietBi,
+    }),
+  });
+}
+
+export function dangXuat() {
+  return goiApi("/api/xac-thuc/dang-xuat", {
+    method: "POST",
+  });
+}
+
+export function dangXuatTatCa() {
+  return goiApi("/api/xac-thuc/dang-xuat-tat-ca", {
+    method: "POST",
   });
 }
 
 export function dangXuatPin() {
-  return goiApi("/api/xac-thuc/dang-xuat", {
-    method: "POST",
-  });
+  return dangXuat();
 }
 
 export function layLichSuTinNhan(gioiHan = 100) {
